@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rabbit Lead - Cell 100</title>
+<!--
+  Project Rabbit - Lead Page (v1)
+  URL parameters:
+    ?key=LEAD_KEY        required
+    &offline=15          optional, minutes without events before a station is flagged (shift active only)
+-->
+<style>
+  :root {
+    --bg: #f3f4f6; --card: #ffffff; --tx: #111827; --mu: #5b6470; --bd: #d6dae0;
+    --ac: #2563eb; --g: #16a34a; --y: #ca8a04; --r: #dc2626; --i: #9ca3af;
+    --testbg: #ede9fe; --testtx: #4c1d95; --warnbg: #fef3c7; --warntx: #78350f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111418; --card: #1c2128; --tx: #e6e9ed; --mu: #9aa3ad; --bd: #353c45;
+      --ac: #60a5fa; --testbg: #2e1065; --testtx: #ddd6fe; --warnbg: #422006; --warntx: #fde68a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 12px; background: var(--bg); color: var(--tx); font: 15px/1.35 system-ui, "Segoe UI", sans-serif; }
+  button, input, select { font: inherit; color: var(--tx); }
+  button { padding: 4px 10px; border: 1px solid var(--bd); background: var(--card); border-radius: 6px; cursor: pointer; }
+  button:hover { border-color: var(--ac); }
+  button:disabled { opacity: .5; cursor: default; }
+  button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--ac); outline-offset: 1px; }
+  input.num { width: 4.2em; padding: 3px 4px; border: 1px solid var(--bd); border-radius: 5px; background: var(--card); }
+  select { padding: 3px 4px; border: 1px solid var(--bd); border-radius: 5px; background: var(--card); }
+  .mu { color: var(--mu); font-size: .87em; }
+  h1 { font-size: 1.2em; margin: 0 auto 0 0; }
+  h2 { font-size: .82em; margin: 0 0 6px; text-transform: uppercase; letter-spacing: .05em; color: var(--mu); }
+
+  .top { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+  #btnTest[aria-pressed="true"] { background: var(--testbg); color: var(--testtx); border-color: var(--testtx); }
+  .testbanner { background: var(--testbg); color: var(--testtx); padding: 6px 10px; border-radius: 6px; margin-bottom: 8px; font-weight: 600; }
+  .warn { background: var(--warnbg); color: var(--warntx); border: 1px solid #f59e0b; padding: 6px 10px; border-radius: 6px; margin-bottom: 8px; display: flex; gap: 10px; align-items: flex-start; }
+  .warn span { flex: 1; white-space: pre-line; }
+  .msg { min-height: 1.3em; margin-bottom: 6px; color: var(--ac); font-weight: 600; }
+  .msg.err { color: var(--r); }
+  [hidden] { display: none !important; }
+
+  .card { background: var(--card); border: 1px solid var(--bd); border-radius: 8px; padding: 8px 10px; min-width: 0; }
+  .act { margin-bottom: 10px; }
+  .ao { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 2.2fr) minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid var(--bd); }
+  .ao:first-child { border-top: 0; }
+  .cnt { display: flex; flex-wrap: wrap; gap: 4px; }
+  .cnt span { border: 1px solid var(--bd); border-radius: 4px; padding: 0 6px; font-size: .82em; white-space: nowrap; }
+  .cnt .f { background: var(--g); border-color: var(--g); color: #fff; }
+  .tb { height: 8px; background: var(--bd); border-radius: 4px; overflow: hidden; margin-top: 3px; }
+  .tb > i { display: block; height: 100%; width: 0; }
+  .btns { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+
+  .main { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(0, 2.6fr); gap: 10px; align-items: start; }
+  .left { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  details { margin: 2px 0; }
+  summary { cursor: pointer; font-weight: 700; padding: 3px 0; }
+  .qlist { display: flex; flex-direction: column; gap: 4px; margin: 2px 0 6px; }
+  .qr { border: 1px solid var(--bd); border-radius: 6px; background: var(--card); display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+  .qr.sel { border-color: var(--ac); }
+  .qr.held { opacity: .7; }
+  .qr.dragging { position: relative; z-index: 5; box-shadow: 0 4px 12px rgba(0,0,0,.25); opacity: .9; }
+  .qr.drop-before { box-shadow: 0 -3px 0 var(--ac); }
+  .qr.drop-after { box-shadow: 0 3px 0 var(--ac); }
+  .handle { cursor: grab; touch-action: none; user-select: none; padding: 8px 6px; color: var(--mu); font-size: 1.1em; line-height: 1; }
+  .handle.none { cursor: default; visibility: hidden; }
+  .qmain { border: 0; background: transparent; text-align: left; padding: 6px 6px 6px 0; width: 100%; border-radius: 0 6px 6px 0; }
+  .qa { grid-column: 1 / -1; display: none; padding: 0 6px 6px; }
+  .qr.sel .qa { display: flex; }
+
+  .dis { border-left: 4px solid var(--r); padding: 2px 0 2px 8px; margin: 5px 0; }
+  .dis.closed { border-left-color: var(--i); }
+
+  .stations { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .sr { display: grid; grid-template-columns: 130px minmax(0, 1.3fr) minmax(0, 2fr) 170px; gap: 12px; align-items: center; padding: 10px 12px; }
+  .sr.off { border-color: var(--r); box-shadow: inset 0 0 0 1px var(--r); }
+  .sn { font-weight: 700; display: flex; gap: 8px; align-items: center; font-size: 1.05em; }
+  .dot { width: 16px; height: 16px; border-radius: 50%; flex: none; background: var(--i); }
+  .dot.green { background: var(--g); } .dot.yellow { background: var(--y); } .dot.red { background: var(--r); } .dot.idle { background: var(--i); }
+  .timer { font-variant-numeric: tabular-nums; }
+  .tags { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+  .tag { font-size: .72em; font-weight: 700; color: #fff; background: var(--r); padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
+  .tag.y { background: var(--y); } .tag.m { background: var(--i); }
+  .simc { grid-column: 1 / -1; border-top: 1px dashed var(--bd); padding-top: 6px; }
+
+  @media (max-width: 900px) {
+    .main { grid-template-columns: 1fr; }
+    .ao { grid-template-columns: 1fr; gap: 4px; }
+  }
+  @media (max-width: 560px) {
+    .sr { grid-template-columns: 1fr 1fr; }
+    .tags { justify-content: flex-start; }
+  }
+</style>
+</head>
+<body>
+  <header class="top">
+    <h1>Rabbit Lead - Cell 100</h1>
+    <span id="updated" class="mu"></span>
+    <button type="button" id="btnRefresh">Refresh</button>
+    <button type="button" id="btnSync">Sync Monday</button>
+    <button type="button" id="btnTest" aria-pressed="false">Test: Off</button>
+  </header>
+  <div id="testBanner" class="testbanner" hidden>TEST MODE - changes stay on this page only. Nothing is sent to Google Sheets or Monday.</div>
+  <div id="warn" class="warn" hidden><span id="warnText"></span><button type="button" id="warnClose">Dismiss</button></div>
+  <div id="msg" class="msg" aria-live="polite"></div>
+
+  <section class="card act" aria-label="Active orders">
+    <h2>Active orders</h2>
+    <div id="active"></div>
+  </section>
+
+  <div class="main">
+    <div class="left">
+      <section class="card" aria-label="Queue"><h2>Queue</h2><div id="queue"></div></section>
+      <section class="card" aria-label="Disruptions"><h2>Disruptions</h2><div id="disr"></div></section>
+    </div>
+    <section id="stations" class="stations" aria-label="Stations"></section>
+  </div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ======================= SETTINGS ======================= */
+  const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwOmKvAbipVthccevZQI-8Qj2fv-s2Oe7EsNDd24e6uGV1FoiTnhjtONfqciyfEZ1dY4A/exec'; // Apps Script web app URL (ends in /exec)
+  const DEFAULT_OFFLINE_MIN = 15;              // used when &offline= is not in the URL
+  const DEFAULT_POLL_SECONDS = 30;             // used until the server sends pollSeconds
+  const STATION_ORDER = ['framing', 'fabrication', 'uph1', 'uph2', 'mech', 'build'];
+  const SHORT = { framing: 'Framing', fabrication: 'Fab', uph1: 'UPH1', uph2: 'UPH2', mech: 'Mech', build: 'Build' };
+  const REASONS = ['Bad Parts', 'Missing Parts'];
+  const OTHER_SEC = '_other';
+  const HELD_SEC = '_held';
+
+  const params = new URLSearchParams(location.search);
+  const KEY = params.get('key') || '';
+  const OFFLINE_MIN = clampNum(params.get('offline'), 1, 480, DEFAULT_OFFLINE_MIN);
+
+  /* ======================= STATE ======================= */
+  const S = {
+    data: null,       // live payload, or the test copy in test mode
+    live: null,       // last live payload
+    simOrders: {},    // test mode: WO -> order object (kept after it leaves the queue)
+    offset: 0,        // serverTime - local time
+    test: false,
+    busy: false,
+    selected: '',     // WO with expanded actions
+    secOpen: {},      // section id -> open (true/false)
+    pollTimer: null,
+    stamp: 0
+  };
+
+  const $ = function (id) { return document.getElementById(id); };
+  const el = {
+    updated: $('updated'), btnRefresh: $('btnRefresh'), btnSync: $('btnSync'), btnTest: $('btnTest'),
+    testBanner: $('testBanner'), warn: $('warn'), warnText: $('warnText'), warnClose: $('warnClose'), msg: $('msg'),
+    active: $('active'), queue: $('queue'), disr: $('disr'), stations: $('stations')
+  };
+
+  /* ======================= HELPERS ======================= */
+  function clampNum(v, min, max, dflt) {
+    if (v === null || v === undefined || v === '') return dflt;
+    const n = Number(v);
+    if (!isFinite(n)) return dflt;
+    return Math.min(max, Math.max(min, n));
+  }
+  function esc(s) {
+    return String(s === null || s === undefined ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function nowServer() { return Date.now() + S.offset; }
+  function fmt(sec) {
+    sec = Math.max(0, Math.round(Number(sec) || 0));
+    const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+    const ss = String(s).padStart(2, '0');
+    return h ? h + ':' + String(m).padStart(2, '0') + ':' + ss : m + ':' + ss;
+  }
+  function clock(ms) {
+    if (!ms) return '';
+    return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }
+  function shortDate(d) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || ''));
+    return m ? m[2] + '/' + m[3] : (d || '-');
+  }
+  function say(text, isErr) {
+    el.msg.textContent = text || '';
+    el.msg.classList.toggle('err', !!isErr);
+  }
+  function showWarnings(list) {
+    if (!list || !list.length) return;
+    el.warnText.textContent = 'Monday Status was not updated:\n' + list.join('\n');
+    el.warn.hidden = false;
+  }
+  function timerColor(pct) {
+    return pct > 100 ? 'var(--r)' : (pct >= 80 ? 'var(--y)' : 'var(--g)');
+  }
+  function inputFocused() {
+    const a = document.activeElement;
+    return !!(a && (a.tagName === 'INPUT' || a.tagName === 'SELECT'));
+  }
+
+  /* ======================= API ======================= */
+  async function apiGet() {
+    const r = await fetch(WEB_APP_URL + '?action=lead&key=' + encodeURIComponent(KEY), { cache: 'no-store' });
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.error || 'Request failed.');
+    return j;
+  }
+  async function apiPost(body) {
+    // text/plain prevents a CORS preflight; Apps Script reads the JSON string
+    const r = await fetch(WEB_APP_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(Object.assign({ kind: 'lead', key: KEY }, body))
+    });
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.error || 'Request failed.');
+    return j;
+  }
+
+  function applyLive(j) {
+    S.live = j;
+    S.offset = (Number(j.serverTime) || Date.now()) - Date.now();
+    S.stamp = Date.now();
+    if (!S.test) { S.data = j; render(); }
+    schedulePoll();
+  }
+
+  function schedulePoll() {
+    clearTimeout(S.pollTimer);
+    if (S.test) return;
+    const sec = clampNum(S.live && S.live.pollSeconds, 5, 600, DEFAULT_POLL_SECONDS);
+    S.pollTimer = setTimeout(refresh, sec * 1000);
+  }
+
+  async function refresh(manual) {
+    if (S.test) return;
+    if (!manual && (S.busy || drag || inputFocused())) { schedulePoll(); return; }
+    try {
+      const j = await apiGet();
+      applyLive(j);
+      if (manual) say('Refreshed.');
+    } catch (e) {
+      say('Could not load data: ' + e.message, true);
+      schedulePoll();
+    }
+  }
+
+  // Runs a lead action live, or on the test copy in test mode
+  async function act(body, label) {
+    if (S.test) {
+      simLead(body);
+      simRecompute();
+      render();
+      say('Test: ' + label + '.');
+      return;
+    }
+    if (S.busy) return;
+    S.busy = true;
+    setBusy(true);
+    say(label + ' ...');
+    try {
+      const j = await apiPost(body);
+      applyLive(j);
+      say(label + ' - done.');
+      showWarnings(j.warnings);
+    } catch (e) {
+      say(label + ' failed: ' + e.message, true);
+    } finally {
+      S.busy = false;
+      setBusy(false);
+    }
+  }
+
+  // Disables action buttons during a request; only re-enables the ones it disabled
+  function setBusy(on) {
+    if (on) {
+      document.querySelectorAll('button[data-act]').forEach(function (b) {
+        if (!b.disabled) { b.disabled = true; b.setAttribute('data-bz', '1'); }
+      });
+    } else {
+      document.querySelectorAll('button[data-bz]').forEach(function (b) { b.disabled = false; b.removeAttribute('data-bz'); });
+    }
+    topButtons();
+  }
+
+  function topButtons() {
+    el.btnSync.disabled = S.busy || S.test;
+    el.btnRefresh.disabled = S.busy || S.test;
+  }
+
+  /* ======================= DERIVED VIEW ======================= */
+  function derive(d) {
+    const st = {};
+    (d.stations || []).forEach(function (s) { st[s.station] = s; });
+    const inUnit = {};
+    (d.stations || []).forEach(function (s) { if (s.state.inUnit && s.state.currentWO) inUnit[s.state.currentWO] = true; });
+    const active = [], held = [], waiting = [];
+    (d.queue || []).forEach(function (q) {
+      if (q.held) held.push(q);
+      else if (isStarted(q, inUnit)) active.push(q);
+      else waiting.push(q);
+    });
+    // Sections follow the Monday group order sent by the server
+    const order = d.groupOrder || [];
+    const secs = {};
+    waiting.forEach(function (q) {
+      const id = secId(q, order);
+      if (!secs[id]) secs[id] = { id: id, title: id === OTHER_SEC ? 'Not in a synced group' : (q.group || id), items: [] };
+      secs[id].items.push(q);
+    });
+    const sections = order.filter(function (g) { return secs[g]; }).map(function (g) { return secs[g]; });
+    if (secs[OTHER_SEC]) sections.push(secs[OTHER_SEC]);
+    return { st: st, active: active, held: held, waiting: waiting, sections: sections };
+  }
+
+  // Started = any station finished a unit, or is in a unit on it (same rule as started_() in Code.gs)
+  function isStarted(q, inUnit) {
+    const done = q.unitsDone || {};
+    return STATION_ORDER.some(function (s) { return (Number(done[s]) || 0) > 0; }) || !!inUnit[q.workOrder];
+  }
+
+  function secId(q, order) {
+    return (q.onBoard !== false && order.indexOf(q.groupId) !== -1) ? q.groupId : OTHER_SEC;
+  }
+
+  function isOpen(id, dflt) {
+    return Object.prototype.hasOwnProperty.call(S.secOpen, id) ? S.secOpen[id] : dflt;
+  }
+
+  /* ======================= RENDER ======================= */
+  function render() {
+    const d = S.data;
+    el.updated.textContent = S.test ? 'Test data' : (S.stamp ? 'Updated ' + new Date(S.stamp).toLocaleTimeString() : '');
+    if (!d) return;
+    const v = derive(d);
+    renderActive(v);
+    renderQueue(v);
+    renderDisruptions(d);
+    renderStations(d, v);
+    if (S.busy) setBusy(true);
+    topButtons();
+    tick();
+  }
+
+  function renderActive(v) {
+    if (!v.active.length) { el.active.innerHTML = '<div class="mu">No active orders.</div>'; return; }
+    el.active.innerHTML = v.active.map(function (q) {
+      const qty = Number(q.qty) || 0;
+      let total = 0;
+      const chips = STATION_ORDER.map(function (s) {
+        const n = Number((q.unitsDone || {})[s]) || 0;
+        total += Math.min(n, qty);
+        return '<span class="' + (qty > 0 && n >= qty ? 'f' : '') + '">' + SHORT[s] + ' ' + n + '/' + qty + '</span>';
+      }).join('');
+      const all = qty * STATION_ORDER.length;
+      const pct = all > 0 ? Math.round(total / all * 100) : 0;
+      return '<div class="ao">' +
+        '<div><b>' + esc(q.workOrder) + '</b><div class="mu">' + esc(q.productDesc || q.productNo || '') + ' | Qty ' + qty + '</div></div>' +
+        '<div class="cnt">' + chips + '</div>' +
+        '<div><span class="mu">' + pct + '%</span><div class="tb"><i style="width:' + pct + '%;background:var(--ac)"></i></div></div>' +
+        '<div class="btns">' +
+          '<button type="button" data-act="hold" data-wo="' + esc(q.workOrder) + '">Hold</button>' +
+          '<button type="button" data-act="done" data-wo="' + esc(q.workOrder) + '">Done</button>' +
+        '</div></div>';
+    }).join('');
+  }
+
+  function queueRow(q, n, sec, held) {
+    const wo = esc(q.workOrder);
+    const sel = S.selected === q.workOrder;
+    const acts = held
+      ? '<button type="button" data-act="release" data-wo="' + wo + '">Release</button>' +
+        '<input class="num" type="number" min="1" step="1" inputmode="numeric" aria-label="Release to position in its group" data-num="' + wo + '">' +
+        '<button type="button" data-act="releaseTo" data-wo="' + wo + '">Release to #</button>' +
+        '<button type="button" data-act="done" data-wo="' + wo + '">Done</button>'
+      : '<button type="button" data-act="up" data-wo="' + wo + '" aria-label="Move up">&#8593;</button>' +
+        '<button type="button" data-act="down" data-wo="' + wo + '" aria-label="Move down">&#8595;</button>' +
+        '<input class="num" type="number" min="1" step="1" inputmode="numeric" aria-label="Move to position in this group" data-num="' + wo + '">' +
+        '<button type="button" data-act="to" data-wo="' + wo + '">To #</button>' +
+        '<button type="button" data-act="hold" data-wo="' + wo + '">Hold</button>' +
+        '<button type="button" data-act="done" data-wo="' + wo + '">Done</button>';
+    return '<div class="qr' + (sel ? ' sel' : '') + (held ? ' held' : '') + '" data-wo="' + wo + '" data-sec="' + esc(sec) + '">' +
+      '<span class="handle' + (held ? ' none' : '') + '" aria-hidden="true">&#8942;&#8942;</span>' +
+      '<button type="button" class="qmain" data-act="select" data-wo="' + wo + '" aria-expanded="' + sel + '">' +
+        '<b>' + (held ? '' : '#' + n + ' ') + wo + '</b> <span class="mu">Qty ' + (Number(q.qty) || 0) + ' | Due ' + esc(shortDate(q.dueDate)) + '</span>' +
+      '</button>' +
+      '<div class="qa btns">' + acts + '</div></div>';
+  }
+
+  function renderQueue(v) {
+    let h = '';
+    if (!v.sections.length) h += '<div class="mu">No orders waiting.</div>';
+    v.sections.forEach(function (s) {
+      h += '<details data-sec="' + esc(s.id) + '"' + (isOpen(s.id, true) ? ' open' : '') + '>' +
+        '<summary>' + esc(s.title) + ' (' + s.items.length + ')</summary>' +
+        '<div class="qlist" data-sec="' + esc(s.id) + '">' +
+        s.items.map(function (q, i) { return queueRow(q, i + 1, s.id, false); }).join('') +
+        '</div></details>';
+    });
+    h += '<details data-sec="' + HELD_SEC + '"' + (isOpen(HELD_SEC, false) ? ' open' : '') + '>' +
+      '<summary>Held (' + v.held.length + ')</summary><div class="qlist">' +
+      (v.held.length ? v.held.map(function (q) { return queueRow(q, 0, HELD_SEC, true); }).join('') : '<div class="mu">None.</div>') +
+      '</div></details>';
+    el.queue.innerHTML = h;
+  }
+
+  function renderDisruptions(d) {
+    const list = d.disruptions || [];
+    const open = list.filter(function (x) { return x.open; });
+    const closed = list.filter(function (x) { return !x.open; });
+    const name = function (s) { return SHORT[s] ? (s === 'fabrication' ? 'Fabrication' : SHORT[s]) : s; };
+    let h = open.length ? '' : '<div class="mu">No open disruptions.</div>';
+    h += open.map(function (x) {
+      return '<div class="dis"><b>' + esc(name(x.station)) + '</b> ' + esc(x.reason || '-') +
+        ' <span class="tag timer" data-since="' + (Number(x.start) || 0) + '"></span>' +
+        '<div class="mu">' + esc(x.workOrder || '-') + (x.unit ? ' U' + esc(x.unit) : '') + ' | ' + esc(x.source || '') + ' | ' + clock(x.start) + '</div></div>';
+    }).join('');
+    h += '<details data-sec="_closed"' + (isOpen('_closed', false) ? ' open' : '') + '><summary class="mu">Closed today (' + closed.length + ')</summary>' +
+      closed.map(function (x) {
+        return '<div class="dis closed"><b>' + esc(name(x.station)) + '</b> ' + esc(x.reason || '-') + ' ' + fmt(x.durationSec) +
+          '<div class="mu">' + esc(x.workOrder || '-') + (x.unit ? ' U' + esc(x.unit) : '') + ' | ' + esc(x.source || '') + ' | ' + clock(x.start) + '-' + clock(x.end) + '</div></div>';
+      }).join('') + '</details>';
+    el.disr.innerHTML = h;
+  }
+
+  function renderStations(d, v) {
+    const targets = d.targets || {};
+    const now = nowServer();
+    el.stations.innerHTML = STATION_ORDER.map(function (k) {
+      const s = v.st[k];
+      if (!s) return '<div class="card sr"><div class="sn">' + esc(SHORT[k]) + '</div><div class="mu">No data</div></div>';
+      const st = s.state || {};
+      const cur = s.current;
+      const light = (s.openDisruptions > 0) ? 'red' : (st.stoplight || 'idle');
+      const tgt = Number(targets[k]) > 0 ? Number(targets[k]) : 0;
+
+      let order;
+      if (st.inUnit && st.currentWO) {
+        const qty = cur && cur.workOrder === st.currentWO ? cur.qty : 0;
+        order = '<b>' + esc(st.currentWO) + '</b> <span class="mu">Unit ' + (st.currentUnit || '?') + (qty ? '/' + qty : '') + '</span>';
+      } else if (cur) {
+        order = '<span class="mu">Next: ' + esc(cur.workOrder) + ' Unit ' + cur.nextUnit + '/' + cur.qty + '</span>';
+      } else {
+        order = '<span class="mu">Idle - no work</span>';
+      }
+
+      let timer;
+      if (st.inUnit && st.unitStart) {
+        timer = '<span class="timer" data-start="' + Number(st.unitStart) + '" data-target="' + tgt + '"></span>' +
+          (tgt ? '' : ' <span class="mu">(no target)</span>') +
+          '<div class="tb"><i data-bar="' + Number(st.unitStart) + '" data-target="' + tgt + '"></i></div>';
+      } else {
+        timer = '<span class="mu">-</span><div class="tb"></div>';
+      }
+
+      const tags = [];
+      if (s.openDisruptions > 0) tags.push('<span class="tag">' + s.openDisruptions + ' OPEN</span>');
+      let off = false;
+      if (st.shiftActive && st.lastEventAt) {
+        const mins = Math.floor((now - Number(st.lastEventAt)) / 60000);
+        if (mins >= OFFLINE_MIN) { off = true; tags.push('<span class="tag y">NO EVENTS ' + mins + 'm</span>'); }
+      }
+      if (!st.shiftActive) tags.push('<span class="tag m">Shift off</span>');
+
+      const sim = S.test
+        ? '<div class="simc btns"><span class="mu">Test:</span>' +
+          '<button type="button" data-act="sim" data-ev="shift" data-st="' + k + '">' + (st.shiftActive ? 'End shift' : 'Start shift') + '</button>' +
+          '<button type="button" data-act="sim" data-ev="start" data-st="' + k + '"' + (st.inUnit ? ' disabled' : '') + '>Start unit</button>' +
+          '<button type="button" data-act="sim" data-ev="done" data-st="' + k + '"' + (st.inUnit ? '' : ' disabled') + '>Unit done</button>' +
+          '<select data-reason="' + k + '" aria-label="Disruption reason">' + REASONS.map(function (r) { return '<option>' + esc(r) + '</option>'; }).join('') + '</select>' +
+          '<button type="button" data-act="sim" data-ev="disrupt" data-st="' + k + '">Disrupt</button>' +
+          '<button type="button" data-act="sim" data-ev="end" data-st="' + k + '"' + (s.openDisruptions > 0 ? '' : ' disabled') + '>End disruption</button>' +
+          '</div>'
+        : '';
+
+      return '<div class="card sr' + (off ? ' off' : '') + '">' +
+        '<div class="sn"><span class="dot ' + esc(light) + '" title="Light: ' + esc(light) + '"></span>' + esc(s.name || SHORT[k]) + '</div>' +
+        '<div>' + order + '</div>' +
+        '<div>' + timer + '</div>' +
+        '<div class="tags">' + tags.join('') + '</div>' + sim + '</div>';
+    }).join('');
+  }
+
+  // Updates timers every second without a full render
+  function tick() {
+    const now = nowServer();
+    document.querySelectorAll('[data-start]').forEach(function (t) {
+      const sec = (now - Number(t.getAttribute('data-start'))) / 1000;
+      const tg = Number(t.getAttribute('data-target')) || 0;
+      t.textContent = fmt(sec) + (tg ? ' / ' + fmt(tg) : '');
+    });
+    document.querySelectorAll('[data-bar]').forEach(function (b) {
+      const tg = Number(b.getAttribute('data-target')) || 0;
+      if (!tg) { b.style.width = '0'; return; }
+      const pct = (now - Number(b.getAttribute('data-bar'))) / 1000 / tg * 100;
+      b.style.width = Math.max(0, Math.min(100, pct)) + '%';
+      b.style.background = timerColor(pct);
+    });
+    document.querySelectorAll('[data-since]').forEach(function (t) {
+      const st = Number(t.getAttribute('data-since')) || now;
+      t.textContent = fmt((now - st) / 1000);
+    });
+  }
+  setInterval(tick, 1000);
+
+  /* ======================= QUEUE ACTIONS ======================= */
+  function sectionWOs(secIdValue) {
+    const v = derive(S.data);
+    const s = v.sections.find(function (x) { return x.id === secIdValue; });
+    return s ? s.items.map(function (q) { return q.workOrder; }) : [];
+  }
+
+  // Puts the section's new order back into the slots the section holds in the full queue
+  function reorderSection(secIdValue, newWOs, label) {
+    const oldWOs = sectionWOs(secIdValue);
+    if (newWOs.join('|') === oldWOs.join('|')) return;
+    const set = {};
+    oldWOs.forEach(function (w) { set[w] = true; });
+    const full = S.data.queue.map(function (q) { return q.workOrder; });
+    let k = 0;
+    const next = full.map(function (w) { return set[w] ? newWOs[k++] : w; });
+    act({ action: 'reorder', order: next }, label);
+  }
+
+  function moveInSection(wo, secIdValue, toIndex) {
+    const list = sectionWOs(secIdValue);
+    const i = list.indexOf(wo);
+    if (i < 0) return;
+    const to = Math.max(0, Math.min(list.length - 1, toIndex));
+    if (to === i) return;
+    list.splice(i, 1);
+    list.splice(to, 0, wo);
+    reorderSection(secIdValue, list, 'Move ' + wo + ' to #' + (to + 1));
+  }
+
+  // Release to position n inside the order's own group. Converts n to the global position the server expects.
+  function releaseTo(wo, n) {
+    const d = S.data;
+    const item = d.queue.find(function (q) { return q.workOrder === wo; });
+    if (!item) return;
+    const sec = secId(item, d.groupOrder || []);
+    const list = sectionWOs(sec).filter(function (w) { return w !== wo; });
+    const rest = d.queue.map(function (q) { return q.workOrder; }).filter(function (w) { return w !== wo; });
+    let to;
+    if (list.length) {
+      n = Math.max(1, Math.min(list.length + 1, Math.round(n)));
+      to = n <= list.length ? rest.indexOf(list[n - 1]) + 1 : rest.indexOf(list[list.length - 1]) + 2;
+    }
+    const body = { action: 'release', workOrder: wo };
+    if (to) body.to = to;
+    act(body, 'Release ' + wo + (to ? ' to #' + n : ''));
+  }
+
+  function readNum(wo) {
+    const inp = document.querySelector('input[data-num="' + (window.CSS && CSS.escape ? CSS.escape(wo) : wo) + '"]');
+    const raw = inp ? inp.value : '';
+    const n = Number(raw);
+    if (raw === '' || !isFinite(n) || n < 1) { say('Enter a position of 1 or more.', true); return null; }
+    return Math.round(n);
+  }
+
+  document.addEventListener('click', function (e) {
+    const b = e.target.closest('[data-act]');
+    if (!b || b.disabled) return;
+    const a = b.getAttribute('data-act');
+    const wo = b.getAttribute('data-wo') || '';
+    const row = b.closest('.qr');
+    const sec = row ? row.getAttribute('data-sec') : '';
+
+    if (a === 'select') {
+      S.selected = S.selected === wo ? '' : wo;
+      document.querySelectorAll('.qr').forEach(function (r) {
+        const on = r.getAttribute('data-wo') === S.selected;
+        r.classList.toggle('sel', on);
+        const m = r.querySelector('.qmain');
+        if (m) m.setAttribute('aria-expanded', String(on));
+      });
+      return;
+    }
+    if (a === 'sim') { simEvent(b.getAttribute('data-st'), b.getAttribute('data-ev')); return; }
+    if (S.busy) return;
+
+    if (a === 'up' || a === 'down') {
+      const i = sectionWOs(sec).indexOf(wo);
+      moveInSection(wo, sec, a === 'up' ? i - 1 : i + 1);
+    } else if (a === 'to') {
+      const n = readNum(wo);
+      if (n !== null) moveInSection(wo, sec, n - 1);
+    } else if (a === 'hold') {
+      if (confirm('Hold ' + wo + '?\nIt moves to Held and Monday Status is set to "Hold".')) act({ action: 'hold', workOrder: wo }, 'Hold ' + wo);
+    } else if (a === 'done') {
+      if (confirm('Mark ' + wo + ' Done?\nIt leaves the queue and Monday Status is set to "Done".')) {
+        if (S.selected === wo) S.selected = '';
+        act({ action: 'done', workOrder: wo }, 'Done ' + wo);
+      }
+    } else if (a === 'release') {
+      act({ action: 'release', workOrder: wo }, 'Release ' + wo);
+    } else if (a === 'releaseTo') {
+      const n = readNum(wo);
+      if (n !== null) releaseTo(wo, n);
+    }
+  });
+
+  // Remembers which sections are open between renders
+  document.addEventListener('toggle', function (e) {
+    const t = e.target;
+    if (t && t.tagName === 'DETAILS' && t.getAttribute('data-sec')) S.secOpen[t.getAttribute('data-sec')] = t.open;
+  }, true);
+
+  /* ======================= DRAG AND DROP (pointer events: mouse + touch) ======================= */
+  let drag = null;
+
+  el.queue.addEventListener('pointerdown', function (e) {
+    const h = e.target.closest('.handle');
+    if (!h || h.classList.contains('none') || S.busy) return;
+    const row = h.closest('.qr');
+    const list = row && row.parentElement;
+    if (!list || !list.getAttribute('data-sec')) return;
+    e.preventDefault();
+    h.setPointerCapture(e.pointerId);
+    drag = { row: row, list: list, h: h, id: e.pointerId, y0: e.clientY, ins: null };
+    row.classList.add('dragging');
+  });
+
+  el.queue.addEventListener('pointermove', function (e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    drag.row.style.transform = 'translateY(' + (e.clientY - drag.y0) + 'px)';
+    const others = Array.prototype.filter.call(drag.list.children, function (r) { return r !== drag.row; });
+    others.forEach(function (r) { r.classList.remove('drop-before', 'drop-after'); });
+    let ins = 0;
+    others.forEach(function (r) {
+      const b = r.getBoundingClientRect();
+      if (e.clientY > b.top + b.height / 2) ins++;
+    });
+    drag.ins = ins;
+    if (!others.length) return;
+    if (ins < others.length) others[ins].classList.add('drop-before');
+    else others[others.length - 1].classList.add('drop-after');
+  });
+
+  function endDrag(e, cancel) {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag;
+    drag = null;
+    d.row.classList.remove('dragging');
+    d.row.style.transform = '';
+    Array.prototype.forEach.call(d.list.children, function (r) { r.classList.remove('drop-before', 'drop-after'); });
+    if (cancel || d.ins === null) return;
+    const wo = d.row.getAttribute('data-wo');
+    const others = Array.prototype.filter.call(d.list.children, function (r) { return r !== d.row; })
+      .map(function (r) { return r.getAttribute('data-wo'); });
+    others.splice(d.ins, 0, wo);
+    reorderSection(d.list.getAttribute('data-sec'), others, 'Move ' + wo + ' to #' + (d.ins + 1));
+  }
+  el.queue.addEventListener('pointerup', function (e) { endDrag(e, false); });
+  el.queue.addEventListener('pointercancel', function (e) { endDrag(e, true); });
+
+  /* ======================= TEST MODE (page only) ======================= */
+  function startTest() {
+    if (!S.live) { say('Load live data first. Test mode starts from a copy of the live data.', true); return; }
+    S.test = true;
+    clearTimeout(S.pollTimer);
+    S.data = JSON.parse(JSON.stringify(S.live));
+    S.simOrders = {};
+    S.data.queue.forEach(function (q) { S.simOrders[q.workOrder] = q; });
+    // Station current orders that are not in the queue (for example in a unit after Done)
+    S.data.stations.forEach(function (s) {
+      if (s.current && !S.simOrders[s.current.workOrder]) {
+        S.simOrders[s.current.workOrder] = { workOrder: s.current.workOrder, qty: s.current.qty, unitsDone: {} };
+      }
+    });
+    S.data.disruptions = S.data.disruptions || [];
+    el.btnTest.textContent = 'Test: On';
+    el.btnTest.setAttribute('aria-pressed', 'true');
+    el.testBanner.hidden = false;
+    S.selected = '';
+    render();
+    say('Test mode on. Started from a copy of the live data.');
+  }
+
+  function stopTest() {
+    S.test = false;
+    S.simOrders = {};
+    el.btnTest.textContent = 'Test: Off';
+    el.btnTest.setAttribute('aria-pressed', 'false');
+    el.testBanner.hidden = true;
+    S.data = S.live;
+    S.selected = '';
+    render();
+    say('Test mode off. Test changes were discarded.');
+    refresh(true);
+  }
+
+  function renumber() { S.data.queue.forEach(function (q, i) { q.position = i + 1; }); }
+
+  // Mirrors leadAction_() in Code.gs, without Monday
+  function simLead(body) {
+    const q = S.data.queue;
+    const idx = function (w) { return q.findIndex(function (x) { return x.workOrder === w; }); };
+    const i = body.workOrder ? idx(body.workOrder) : -1;
+    switch (body.action) {
+      case 'reorder': {
+        const map = {};
+        q.forEach(function (r) { map[r.workOrder] = r; });
+        const nq = [];
+        (body.order || []).forEach(function (w) { if (map[w]) { nq.push(map[w]); delete map[w]; } });
+        q.forEach(function (r) { if (map[r.workOrder]) nq.push(r); });
+        S.data.queue = nq;
+        break;
+      }
+      case 'hold':
+        if (i >= 0 && !q[i].held) { q[i].held = true; q[i].mondayStatus = 'Hold'; }
+        break;
+      case 'release':
+        if (i >= 0 && q[i].held) {
+          const r = q[i];
+          r.held = false;
+          if (body.to) {
+            q.splice(i, 1);
+            q.splice(Math.max(0, Math.min(q.length, body.to - 1)), 0, r);
+          }
+        }
+        break;
+      case 'done':
+        if (i >= 0) { q.splice(i, 1); S.selected = ''; }
+        break;
+    }
+    renumber();
+  }
+
+  function simAssign(k, st) {
+    if (st.inUnit && st.currentWO) return st.currentWO;
+    const q = S.data.queue.find(function (x) {
+      return !x.held && (Number((x.unitsDone || {})[k]) || 0) < (Number(x.qty) || 0);
+    });
+    return q ? q.workOrder : '';
+  }
+
+  function simRecompute() {
+    const d = S.data;
+    d.stations.forEach(function (s) {
+      const k = s.station;
+      const wo = simAssign(k, s.state);
+      const o = wo ? S.simOrders[wo] : null;
+      if (o) {
+        const done = Number((o.unitsDone || {})[k]) || 0;
+        const qty = Number(o.qty) || 0;
+        s.current = { workOrder: wo, qty: qty, unitsDone: done, nextUnit: Math.min(done + 1, qty) };
+      } else {
+        s.current = null;
+      }
+      s.openDisruptions = d.disruptions.filter(function (x) { return x.open && x.station === k; }).length;
+    });
+  }
+
+  function simCloseDisruption(x, now) {
+    x.open = false;
+    x.end = now;
+    x.durationSec = Math.max(0, Math.round((now - (Number(x.start) || now)) / 1000));
+  }
+
+  // Mirrors handleEvent_() in Code.gs
+  function simEvent(k, type) {
+    if (!S.test) return;
+    const d = S.data;
+    const s = d.stations.find(function (x) { return x.station === k; });
+    if (!s) return;
+    const st = s.state;
+    const now = nowServer();
+    let label = '';
+
+    if (type === 'shift') {
+      st.shiftActive = !st.shiftActive;
+      if (st.shiftActive && !st.inUnit) st.stoplight = 'idle';
+      st.lastEventType = st.shiftActive ? 'SHIFT_START' : 'SHIFT_END';
+      label = (st.shiftActive ? 'Shift start ' : 'Shift end ') + k;
+    } else if (type === 'start') {
+      if (st.inUnit) return;
+      const wo = simAssign(k, st);
+      if (!wo) { say('Test: no work for ' + k + '.', true); return; }
+      const o = S.simOrders[wo];
+      st.currentWO = wo;
+      st.currentUnit = (Number((o.unitsDone || {})[k]) || 0) + 1;
+      st.inUnit = true;
+      st.unitStart = now;
+      st.stoplight = 'green';
+      st.lastEventType = 'UNIT_START';
+      label = k + ' started ' + wo + ' unit ' + st.currentUnit;
+    } else if (type === 'done') {
+      if (!st.inUnit) return;
+      const wo = st.currentWO;
+      const o = S.simOrders[wo];
+      if (o) { o.unitsDone = o.unitsDone || {}; o.unitsDone[k] = (Number(o.unitsDone[k]) || 0) + 1; }
+      d.disruptions.forEach(function (x) { if (x.open && x.station === k) simCloseDisruption(x, now); });
+      st.inUnit = false;
+      st.unitStart = null;
+      st.stoplight = 'idle';
+      st.lastEventType = 'UNIT_DONE';
+      label = k + ' finished ' + wo + ' unit ' + st.currentUnit;
+      // All six stations finished every unit -> order leaves the queue
+      if (o && (Number(o.qty) || 0) > 0 && STATION_ORDER.every(function (x) { return (Number(o.unitsDone[x]) || 0) >= Number(o.qty); })) {
+        const i = d.queue.findIndex(function (x) { return x.workOrder === wo; });
+        if (i >= 0) { d.queue.splice(i, 1); renumber(); label += ' - order complete'; }
+      }
+    } else if (type === 'disrupt') {
+      const sel = document.querySelector('select[data-reason="' + k + '"]');
+      const reason = sel ? sel.value : REASONS[0];
+      d.disruptions.unshift({
+        id: 'sim-' + now + '-' + k, station: k, workOrder: st.currentWO || (s.current ? s.current.workOrder : ''),
+        unit: st.inUnit ? st.currentUnit : '', reason: reason, source: 'manual (test)', start: now, end: null, durationSec: null, open: true
+      });
+      st.stoplight = 'red';
+      st.lastEventType = 'DISRUPT_START';
+      label = k + ' disruption: ' + reason;
+    } else if (type === 'end') {
+      const x = d.disruptions.find(function (y) { return y.open && y.station === k; });
+      if (!x) return;
+      simCloseDisruption(x, now);
+      const still = d.disruptions.some(function (y) { return y.open && y.station === k; });
+      st.stoplight = still ? 'red' : (st.inUnit ? 'green' : 'idle');
+      st.lastEventType = 'DISRUPT_END';
+      label = k + ' disruption ended';
+    }
+    st.lastEventAt = now;
+    d.disruptions.sort(function (a, b) { return (Number(b.open) - Number(a.open)) || ((b.start || 0) - (a.start || 0)); });
+    simRecompute();
+    render();
+    say('Test: ' + label + '.');
+  }
+
+  /* ======================= TOP BUTTONS ======================= */
+  el.btnRefresh.addEventListener('click', function () { refresh(true); });
+  el.btnSync.addEventListener('click', function () { act({ action: 'sync' }, 'Sync from Monday'); });
+  el.btnTest.addEventListener('click', function () { if (S.test) stopTest(); else startTest(); });
+  el.warnClose.addEventListener('click', function () { el.warn.hidden = true; });
+
+  /* ======================= START ======================= */
+  if (WEB_APP_URL.indexOf('PASTE_') === 0) {
+    say('Set WEB_APP_URL at the top of this file.', true);
+  } else if (!KEY) {
+    say('Add the lead key to the URL: ?key=YOUR_LEAD_KEY', true);
+  } else {
+    say('Loading ...');
+    refresh(true).then(function () { if (S.live) say(''); });
+  }
+})();
+</script>
+</body>
+</html>
