@@ -193,6 +193,11 @@
       color: var(--accent);
     }
 
+    .doc-tab.missing {
+      font-style: italic;
+      color: var(--muted);
+    }
+
     .doc-open {
       margin-left: auto;
       align-self: center;
@@ -837,6 +842,8 @@
       //             Several option documents can share one group (one-to-many replacement).
       //   url     : link used for "Open in new tab"
       //   embedUrl: optional; used in the viewer instead of url
+      // Stage 2: the page does not use this list. SOPs come from the backend (Files + FileMap tabs).
+      /* Old hard-coded list, kept for reference:
       documents: [
         // Framing STD Unit
         // LHF STD Arm
@@ -1063,6 +1070,7 @@
           embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=22ba35f9-8fab-4193-a61c-d8eaf687e7d3"
         },
       ]
+      */
     };
     /* =========================================================
        PAGE IDENTITY (from the URL: ?station=framing&key=...)
@@ -1079,6 +1087,7 @@
     const KEY_STATE_DEMO = "rabbit.demo.state.v2." + SKEY; // demo orders are kept apart from real orders
     const KEY_CACHE = "rabbit.cache.v2." + SKEY;      // last backend payload (used when offline)
     const KEY_OUTBOX = "rabbit.outbox.v2." + SKEY;     // events waiting to be sent
+    const KEY_DOCS = "rabbit.docs.v1." + SKEY;         // SOP lists from the backend (used when offline)
     const KEY_DEMO = "rabbit.demo";
     /* ---------- Demo clock ----------
        clock() returns real time when Demo Mode is off.
@@ -1117,6 +1126,14 @@
     let activeDocIndex = 0;
     let cache = loadJson(KEY_CACHE);   // last station payload from the backend
     let outbox = loadJson(KEY_OUTBOX) || [];
+    /* SOP lists from the backend:
+       active   = list shown on the page
+       latest   = newest list received (its version is sent back as fv, so the backend sends files only when they change)
+       activeWO = order the active list was last checked at
+       The active list changes to the latest list only when no unit is in progress:
+       at the start of a new order, or after Refresh Now. */
+    let sopLists = loadJson(KEY_DOCS) || { active: null, latest: null, activeWO: "" };
+    let docsRefreshWanted = false;     // Refresh Now was pressed during a unit: change at the next unit start
     let conn = { online: false, error: "", lastOk: 0 };
     let busy = false;                  // true while Next Unit waits for the backend
     let pendingNext = null;            // order offered in the Complete dialog
@@ -1137,6 +1154,17 @@
     }
     function saveCache() { localStorage.setItem(KEY_CACHE, JSON.stringify(cache)); }
     function saveOutbox() { localStorage.setItem(KEY_OUTBOX, JSON.stringify(outbox)); }
+    function saveDocs() { localStorage.setItem(KEY_DOCS, JSON.stringify(sopLists)); }
+    function docsVersion() { return (sopLists.latest && sopLists.latest.version) || ""; }
+    // Makes the latest SOP list the active list. Returns true when the list changed.
+    function applyLatestDocs() {
+      docsRefreshWanted = false;
+      if (!sopLists.latest || (sopLists.active && sopLists.active.version === sopLists.latest.version)) return false;
+      sopLists.active = sopLists.latest;
+      saveDocs();
+      activeDocIndex = 0;
+      return true;
+    }
 
     const $ = (id) => document.getElementById(id);
     function inUnit() { return !!state && state.inUnit; }
@@ -1197,7 +1225,8 @@
     async function refresh() {
       if (!STATION || !API_KEY) return false;
       try {
-        const url = `${CONFIG.apiUrl}?action=station&station=${encodeURIComponent(STATION.key)}&key=${encodeURIComponent(API_KEY)}`;
+        const url = `${CONFIG.apiUrl}?action=station&station=${encodeURIComponent(STATION.key)}&key=${encodeURIComponent(API_KEY)}` +
+          `&fv=${encodeURIComponent(docsVersion())}`;
         const res = await fetch(url, { cache: "no-store" });
         const body = await res.json();
         if (!body.ok) throw new Error(body.error || "Backend error");
@@ -1219,6 +1248,13 @@
     }
     function applyPayload(p) {
       p.clockOffset = (Number(p.serverTime) || Date.now()) - Date.now(); // backend clock minus tablet clock
+      // SOP list: the backend sends files only when the version is different from fv
+      if (Array.isArray(p.files) && p.filesVersion) {
+        sopLists.latest = { version: p.filesVersion, files: p.files };
+        if (!sopLists.active) sopLists.active = sopLists.latest; // first load: show it now
+        saveDocs();
+      }
+      delete p.files; // kept in KEY_DOCS, not in the cache
       cache = p;
       saveCache();
       conn.online = true;
@@ -1258,7 +1294,7 @@
           const res = await fetch(CONFIG.apiUrl, {
             method: "POST",
             headers: { "Content-Type": "text/plain;charset=utf-8" }, // no CORS preflight
-            body: JSON.stringify({ kind: "event", key: API_KEY, station: STATION.key, events: batch })
+            body: JSON.stringify({ kind: "event", key: API_KEY, station: STATION.key, fv: docsVersion(), events: batch })
           });
           const body = await res.json();
           if (!body.ok) throw new Error(body.error || "Backend error");
@@ -1357,7 +1393,15 @@
         $("menuStatus").textContent = "Refreshing...";
         await flush();
         const ok = await refresh();
-        $("menuStatus").textContent = ok ? "Refreshed." : "Refresh failed: " + conn.error;
+        let docMsg = "";
+        if (!inUnit()) {
+          if (applyLatestDocs()) docMsg = " SOP list updated.";
+          renderAll();
+        } else if (sopLists.latest && (!sopLists.active || sopLists.active.version !== sopLists.latest.version)) {
+          docsRefreshWanted = true;
+          docMsg = " New SOP list will show at the next unit.";
+        }
+        $("menuStatus").textContent = ok ? "Refreshed." + docMsg : "Refresh failed: " + conn.error;
       });
       $("menuCloseBtn").addEventListener("click", () => $("secretDialog").close());
       closeOnBackdrop($("pinDialog"));
@@ -1680,6 +1724,9 @@
       'stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">' +
       '<path d="M4 12h16"/><path d="M13 5l7 7-7 7"/></svg>';
     function startUnit(order, unitNo, startTs) {
+      // SOP list: change to the latest list at a new order, or after Refresh Now (never during a unit)
+      if (order.workOrder !== sopLists.activeWO || docsRefreshWanted) applyLatestDocs();
+      if (sopLists.activeWO !== order.workOrder) { sopLists.activeWO = order.workOrder; saveDocs(); }
       state.order = order;
       state.unit = unitNo;
       state.unitsDone = Math.max(0, unitNo - 1);
@@ -1993,8 +2040,10 @@
       const station = STATION ? STATION.name : "";
       const order = state ? state.order : (cache && cache.current);
       const selected = optionsOf(order);
-      const atStation = (d) => Array.isArray(d.station) ? d.station.includes(station) : d.station === station;
-      const stationDocs = CONFIG.documents.filter(atStation);
+      // Stage 2: the two lines below are not used. The backend sends only this station's SOPs, already in tab order.
+      // const atStation = (d) => Array.isArray(d.station) ? d.station.includes(station) : d.station === station;
+      // const stationDocs = CONFIG.documents.filter(atStation);
+      const stationDocs = (sopLists.active && Array.isArray(sopLists.active.files)) ? sopLists.active.files : [];
       const isStandard = (d) => !d.options || d.options.length === 0;
       const isActiveOption = (d) => !isStandard(d) && d.options.some(o => selected.includes(o));
       // Groups taken over by a selected option at this station
@@ -2040,12 +2089,17 @@
       docs.forEach((d, i) => {
         const b = document.createElement("button");
         b.type = "button";
-        b.className = "doc-tab" + (i === activeDocIndex ? " active" : "");
+        b.className = "doc-tab" + (i === activeDocIndex ? " active" : "") + (d.missing ? " missing" : "");
         b.textContent = d.title;
         b.addEventListener("click", () => { activeDocIndex = i; renderDocs(); updateNextBtn(); });
         tabs.appendChild(b);
       });
       const doc = docs[activeDocIndex];
+      if (doc.missing) {
+        // FileMap has this SOP, but the file is not in the Files tab or IsActive is FALSE
+        view.innerHTML = `<div class="doc-empty">No document: ${escapeHtml(doc.title)}<br>Tell the lead.</div>`;
+        return;
+      }
       const open = document.createElement("a");
       open.className = "doc-open";
       open.href = doc.url;
