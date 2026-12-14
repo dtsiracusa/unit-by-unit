@@ -514,6 +514,21 @@
       min-height: 1.2em;
     }
 
+    .demo-time-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .demo-time-row input {
+      min-height: 44px;
+      font-size: 1rem;
+      padding: 0 8px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+
     /* ---------- Station page (backend connection) ---------- */
     .station-name {
       width: 100%;
@@ -697,6 +712,7 @@
       <p class="summary" id="schedMsg"></p>
       <div class="sched-count" id="schedCount"></div>
       <div class="dlg-actions">
+        <button type="button" class="small-btn" id="schedPanelBtn" hidden>Control Panel</button>
         <button type="button" class="small-btn" id="schedRefreshBtn" hidden>Refresh</button>
         <button type="button" class="primary-btn" id="schedStartBtn" hidden>Start</button>
       </div>
@@ -771,6 +787,15 @@
       <div class="field">
         <span class="lbl" style="display:block;font-weight:600;margin-bottom:4px;">Speed</span>
         <div class="speed-list" id="demoSpeeds"></div>
+      </div>
+      <div class="field">
+        <span class="lbl" style="display:block;font-weight:600;margin-bottom:4px;">Time of day (uses the Schedule)</span>
+        <div class="demo-time-row">
+          <input type="time" id="demoTimeInput" aria-label="Demo time of day">
+          <button type="button" class="small-btn" id="demoSetTimeBtn">Set Time</button>
+          <button type="button" class="small-btn" id="demoJumpBtn">Jump to Next Break</button>
+        </div>
+        <div class="demo-status" id="demoClock"></div>
       </div>
       <div class="demo-status" id="demoStatus" aria-live="polite"></div>
       <div class="dlg-actions">
@@ -1118,6 +1143,9 @@
       demo.baseVirtual = clock();
       demo.baseReal = Date.now();
     }
+    // true when this link uses the demo key (DEMO_KEY). The backend says so in the station payload.
+    // The demo key is read-only: the page opens in Demo Mode, and real mode sends nothing.
+    function isDemoLink() { return !!cache && cache.demoKey === true && cache.demoKeyFor === API_KEY; }
     function stateKey() {
       return demo.on ? KEY_STATE_DEMO : KEY_STATE;
     }
@@ -1257,6 +1285,7 @@
         saveDocs();
       }
       delete p.files; // kept in KEY_DOCS, not in the cache
+      if (p.demoKey) p.demoKeyFor = API_KEY; // the demo flag belongs to this key only
       cache = p;
       saveCache();
       conn.online = true;
@@ -1282,6 +1311,7 @@
        ========================================================= */
     function sendEvent(type, fields) {
       if (demo.on) return; // Demo Mode sends nothing
+      if (isDemoLink()) return; // the demo key is read-only, also in real mode
       outbox.push(Object.assign({ eventId: newId(), station: STATION.key, type: type, clientTs: Date.now() }, fields || {}));
       saveOutbox();
       renderConn();
@@ -1366,6 +1396,8 @@
       $("schedDialog").addEventListener("cancel", (e) => e.preventDefault()); // block Esc
       $("schedStartBtn").addEventListener("click", onSchedStart);
       $("schedRefreshBtn").addEventListener("click", () => { refresh(); });
+      // Demo Mode: open the Control Panel from the schedule dialog (the stoplight is covered by it)
+      $("schedPanelBtn").addEventListener("click", () => { hideSched(); renderDemoPanel(); $("demoDialog").showModal(); });
       setupSpacebar();
 
       // Disruptions
@@ -1425,6 +1457,8 @@
       $("demoPauseBtn").addEventListener("click", toggleDemoPause);
       $("demoResetBtn").addEventListener("click", resetDemoTimer);
       $("demoExitBtn").addEventListener("click", () => { setDemoMode(false); $("demoDialog").close(); });
+      $("demoSetTimeBtn").addEventListener("click", onDemoSetTime);
+      $("demoJumpBtn").addEventListener("click", jumpToNextBreak);
 
       renderAll();
       renderDemoPanel();
@@ -1434,6 +1468,7 @@
 
       // Send events left from before, then load the work for this station
       flush().then(() => refresh()).then(() => {
+        if (isDemoLink() && !demo.on) setDemoMode(true); // the demo key opens in Demo Mode (no PIN)
         restoreFromServer();
         startupPrompt();
         schedReady = true;
@@ -1459,18 +1494,19 @@
        SCHEDULE: automatic shift start, breaks, lunch, end of shift
        The Schedule tab, the shift number (Lead Page) and the time zone come from the backend.
        Time of day = backend clock (server time + the time zone offset it sends), not the tablet clock.
-       Scheduled events are off in Demo Mode, and when the backend sends no schedule the Start Shift dialog is used.
+       Scheduled events also run in Demo Mode, on the demo clock (nothing is sent). When the backend sends no schedule the Start Shift dialog is used.
        Unit time never includes break, lunch or the time between shifts (the unit clock stops, see setMode).
        ========================================================= */
     let schedReady = false; // true after the first load from the backend
     function schedActive() {
-      return !demo.on && !!cache && Array.isArray(cache.schedule) && cache.schedule.length > 0;
+      // return !demo.on && !!cache && Array.isArray(cache.schedule) && cache.schedule.length > 0;
+      return !!cache && Array.isArray(cache.schedule) && cache.schedule.length > 0;
     }
     function clockOffset() { return (cache && Number(cache.clockOffset)) || 0; }
     // Backend date and time of day: { dayKey, dow (0 = Sunday), min (minutes after midnight), dayStart }
     function zonedNow() {
       const off = (cache && Number(cache.tzOffsetMin)) || 0;
-      const z = new Date(Date.now() + clockOffset() + off * 60000);
+      const z = new Date(clock() + clockOffset() + off * 60000);
       const midnight = Date.UTC(z.getUTCFullYear(), z.getUTCMonth(), z.getUTCDate());
       return {
         dayKey: z.toISOString().slice(0, 10),
@@ -1515,7 +1551,9 @@
       $("schedCount").textContent = count || "";
       $("schedStartBtn").hidden = !(opts && opts.start);
       $("schedRefreshBtn").hidden = !(opts && opts.refresh);
-      if (!$("schedDialog").open) $("schedDialog").showModal();
+      $("schedPanelBtn").hidden = !demo.on;
+      // The Control Panel stays on top; the schedule dialog shows again when it closes
+      if (!$("schedDialog").open && !$("demoDialog").open) $("schedDialog").showModal();
     }
     function hideSched() {
       if ($("schedDialog").open) $("schedDialog").close();
@@ -1547,8 +1585,8 @@
     // so time spent waiting to press Start counts toward the unit.
     function resumeFromPause(auto) {
       const kind = modeOf() === "lunch" ? "LUNCH" : "BREAK";
-      const ts = state.pauseEnd || Date.now();
-      setMode("working", ts, kind + "_END", { windowId: state.pauseWin || "", auto: !!auto, pressedAt: Date.now() });
+      const ts = state.pauseEnd || clock();
+      setMode("working", ts, kind + "_END", { windowId: state.pauseWin || "", auto: !!auto, pressedAt: clock() });
       state.pauseWin = null;
       state.pauseEnd = null;
       saveState();
@@ -1588,20 +1626,21 @@
       state = {
         order: o, unit: 0, unitsDone: o.unitsDone || 0, inUnit: false, unitStart: 0,
         lightSent: "idle", autoPrompted: false, openDisruptions: [], history: [],
-        mode: "working", pauseStart: null, dayKey: z.dayKey, lastSeen: Date.now(), awaitStart: false
+        mode: "working", pauseStart: null, dayKey: z.dayKey, lastSeen: clock(), awaitStart: false
       };
       saveState();
       // The shift counts from the scheduled start time, even when the page is opened later
-      sendEvent("SHIFT_START", { clientTs: Math.min(Date.now(), schedTs(z, ph.startMin)) });
+      sendEvent("SHIFT_START", { clientTs: Math.min(clock(), schedTs(z, ph.startMin)) });
       autoBegin();
       return true;
     }
     // Shift start with saved page state: a unit left open at the end of the last shift carries over
     function resumeShift() {
-      setMode("working", Date.now(), "SHIFT_START", { carryOver: !!state.inUnit });
+      setMode("working", clock(), "SHIFT_START", { carryOver: !!state.inUnit });
       if (!state.inUnit) autoBegin();
     }
     function schedTick() {
+      renderDemoClock();
       if (!STATION || !schedReady) return;
       if (!schedActive()) { hideSched(); return; }
       if ($("setupDialog").open) $("setupDialog").close();
@@ -1613,27 +1652,27 @@
 
       // A page left open from an earlier day: close that shift at the last time the page was seen
       if (state && state.dayKey && state.dayKey !== z.dayKey && mode !== "ended") {
-        setMode("ended", state.lastSeen || Date.now(), "SHIFT_END", { reason: "new day" });
+        setMode("ended", state.lastSeen || clock(), "SHIFT_END", { reason: "new day" });
         mode = modeOf();
       }
       if (state && state.dayKey !== z.dayKey) { state.dayKey = z.dayKey; saveState(); }
-      if (state && mode === "working" && Date.now() - (state.lastSeen || 0) > 15000) { state.lastSeen = Date.now(); saveState(); }
+      if (state && mode === "working" && clock() - (state.lastSeen || 0) > 15000) { state.lastSeen = clock(); saveState(); }
 
       // Outside working time: stop the clock and show why
       if (ph.phase === "off" || ph.phase === "pre" || ph.phase === "closed" || ph.phase === "cleanup") {
         if (state && mode !== "ended") {
-          const stopAt = (ph.phase === "cleanup" || ph.phase === "closed") ? schedTs(z, ph.endFrom) : Date.now();
-          setMode("ended", Math.max(Math.min(Date.now(), stopAt), state.resumedAt || 0), "SHIFT_END", { reason: ph.phase });
+          const stopAt = (ph.phase === "cleanup" || ph.phase === "closed") ? schedTs(z, ph.endFrom) : clock();
+          setMode("ended", Math.max(Math.min(clock(), stopAt), state.resumedAt || 0), "SHIFT_END", { reason: ph.phase });
           return;
         }
         if (ph.phase === "pre") {
-          const leftMs = schedTs(z, ph.startMin) - Date.now();
+          const leftMs = schedTs(z, ph.startMin) - clock();
           const canStart = leftMs <= CONFIG.earlyStartMin * 60000;
           showSched("Shift starts at " + fmtClock(ph.startMin),
             "This page starts the shift by itself." + (canStart ? " Press Start to begin now." : ""),
             "Starts in " + fmtDuration(leftMs), { start: canStart });
         } else if (ph.phase === "cleanup") {
-          showSched("End-of-shift cleanup", "Unit timers are stopped. The shift ends at " + fmtClock(ph.endAt) + ".", "Ends in " + fmtDuration(schedTs(z, ph.endAt) - Date.now()));
+          showSched("End-of-shift cleanup", "Unit timers are stopped. The shift ends at " + fmtClock(ph.endAt) + ".", "Ends in " + fmtDuration(schedTs(z, ph.endAt) - clock()));
         } else if (ph.phase === "closed") {
           showSched("Shift ended", "The next shift starts by itself at " + fmtClock(ph.startMin) + ".", "");
         } else {
@@ -1654,7 +1693,7 @@
           saveState();
         }
         showSched(kind, "The unit timer is paused. " + kind + " time does not count against the unit.",
-          kind + " ends in " + fmtDuration(schedTs(z, ph.win.endMin) - Date.now()));
+          kind + " ends in " + fmtDuration(schedTs(z, ph.win.endMin) - clock()));
         return;
       }
 
@@ -1854,7 +1893,7 @@
       renderAll();
       // Ask the backend for the next assignment (rule A: the lead may have changed the order)
       let fresh = false;
-      if (!demo.on) fresh = (await withTimeout(flushAll(), CONFIG.nextUnitWaitMs)) === true;
+      if (!demo.on && !isDemoLink()) fresh = (await withTimeout(flushAll(), CONFIG.nextUnitWaitMs)) === true;
       busy = false;
       const next = pickNext(fresh);
       if (next && next.workOrder === o.workOrder) {
@@ -2028,6 +2067,7 @@
     function renderConn() {
       const b = $("connBadge");
       if (demo.on) { b.textContent = "Demo Mode"; b.className = "conn-badge warn"; return; }
+      if (isDemoLink()) { b.textContent = "Read-only (demo key)"; b.className = "conn-badge warn"; return; }
       if (conn.online && !outbox.length && !conn.error) { b.textContent = "Online"; b.className = "conn-badge ok"; return; }
       if (conn.online && outbox.length) { b.textContent = `Sending ${outbox.length}...`; b.className = "conn-badge warn"; return; }
       if (conn.online && conn.error) { b.textContent = "Warning"; b.title = conn.error; b.className = "conn-badge warn"; return; }
@@ -2267,10 +2307,73 @@
       $("demoPauseBtn").disabled = !demo.on;
       $("demoResetBtn").disabled = !demo.on || !inUnit();
       $("demoExitBtn").disabled = !demo.on;
-      $("demoStatus").textContent = demo.on
+      const timeOk = demo.on && schedActive();
+      $("demoSetTimeBtn").disabled = !timeOk;
+      $("demoJumpBtn").disabled = !timeOk;
+      $("demoTimeInput").disabled = !timeOk;
+      if (timeOk && document.activeElement !== $("demoTimeInput")) {
+        const m = Math.floor(zonedNow().min);
+        $("demoTimeInput").value = String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+      }
+      $("demoStatus").textContent = (demo.on
         ? `Demo Mode is on at ${demo.rate}x${demo.paused ? " (paused)" : ""}. Demo orders are kept apart from real orders. Nothing is sent to the backend.`
-        : "Demo Mode is off. The timer uses real time.";
+        : "Demo Mode is off. The timer uses real time.") +
+        (isDemoLink() ? " This link uses the demo key: real mode is read-only." : "");
+      renderDemoClock();
       renderConn();
+    }
+    // Demo time of day, shown in the Control Panel
+    function renderDemoClock() {
+      if (!$("demoDialog").open) return;
+      $("demoClock").textContent = demo.on && schedActive()
+        ? "Demo time: " + fmtClock(Math.floor(zonedNow().min)) + " on " + zonedNow().dayKey
+        : (demo.on ? "No schedule from the backend." : "");
+    }
+    // Moves the demo clock by deltaMs. The unit timer keeps its elapsed time: the skipped time does not count.
+    function shiftDemoClock(deltaMs) {
+      if (!demo.on || !deltaMs) return;
+      rebaseDemo();
+      demo.baseVirtual += deltaMs;
+      saveDemo();
+      if (state) {
+        if ((state.mode || "working") === "working") {
+          // Unit clock is running: move its start times with the clock
+          if (state.inUnit) state.unitStart += deltaMs;
+          if (state.redAt) state.redAt += deltaMs;
+          (state.openDisruptions || []).forEach(d => { d.start += deltaMs; });
+        } else {
+          // Break, lunch or ended: the unit clock is stopped. Start resumes at the time it is pressed.
+          state.pauseEnd = null;
+        }
+        if (state.resumedAt) state.resumedAt += deltaMs;
+        if (state.lastSeen) state.lastSeen += deltaMs;
+        saveState();
+      }
+      schedTick();
+      tick();
+      renderDemoPanel();
+    }
+    // Sets the demo clock to a time of day on the current demo day (minutes after midnight)
+    function setDemoTimeOfDay(min) {
+      if (!demo.on || !schedActive()) return;
+      shiftDemoClock(schedTs(zonedNow(), min) - clock());
+    }
+    function onDemoSetTime() {
+      const v = String($("demoTimeInput").value || "");
+      const m = /^(\d{1,2}):(\d{2})$/.exec(v);
+      if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) { $("demoStatus").textContent = "Enter a time, for example 09:05."; return; }
+      setDemoTimeOfDay(Number(m[1]) * 60 + Number(m[2]));
+    }
+    // Moves the demo clock to the start of the next break or lunch today
+    function jumpToNextBreak() {
+      if (!demo.on || !schedActive()) return;
+      const z = zonedNow();
+      const shiftNo = Number(cache.shiftNumber) === 2 ? "2" : "1";
+      const next = cache.schedule
+        .filter(r => (r.shift === "all" || r.shift === shiftNo) && (r.type === "BREAK" || r.type === "LUNCH") && r.startMin > z.min + 0.01)
+        .sort((a, b) => a.startMin - b.startMin)[0];
+      if (!next) { $("demoStatus").textContent = "No more breaks or lunch today. Use Set Time."; return; }
+      setDemoTimeOfDay(next.startMin);
     }
     init();
   </script>
