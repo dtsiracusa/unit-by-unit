@@ -827,7 +827,9 @@
       retrySec: 10,          // resend interval for events that were not sent
       nextUnitWaitMs: 8000,  // Next Unit waits this long for the backend before it uses saved data
       longPressMs: 1000,     // hold the spacebar this long to skip the remaining SOPs and go to Next Unit
-      resumeGraceMin: 5,     // after a break or lunch ends, the page goes back to work by itself after this many minutes if Start is not pressed
+      // Not used: after a break or lunch the page waits for Start (no automatic return to work).
+      // resumeGraceMin: 5,     // after a break or lunch ends, the page goes back to work by itself after this many minutes if Start is not pressed
+      earlyStartMin: 30,     // the Start button shows this many minutes before the scheduled shift start
 
       // Option names come from the OptionMap tab in the Google Sheet (order.pageOptions).
       // Documents (PDF / MP4). Placeholder data until the data source is wired in.
@@ -1553,7 +1555,19 @@
     }
     function onSchedStart() {
       const m = modeOf();
-      if (m === "break" || m === "lunch") { resumeFromPause(false); hideSched(); }
+      if (m === "break" || m === "lunch") { resumeFromPause(false); hideSched(); return; }
+      // Start before the scheduled shift start
+      const z = zonedNow();
+      const ph = schedPhase(z);
+      if (ph.phase !== "pre") return;
+      if (!state) {
+        if (!autoStart(z, ph)) { $("schedMsg").textContent = "No order is assigned to this station. Wait for the lead, then try again."; return; }
+      } else if (m === "ended") {
+        resumeShift();
+      }
+      state.earlyDay = z.dayKey; // keeps the shift open until the scheduled start time
+      saveState();
+      hideSched();
     }
     // Starts the next unit from the backend assignment. Returns false when there is no order yet.
     function autoBegin() {
@@ -1593,6 +1607,8 @@
       if ($("setupDialog").open) $("setupDialog").close();
       const z = zonedNow();
       const ph = schedPhase(z);
+      // The operator started before the scheduled shift start: treat the rest of "pre" as working time
+      if (ph.phase === "pre" && state && state.earlyDay === z.dayKey) ph.phase = "work";
       let mode = modeOf();
 
       // A page left open from an earlier day: close that shift at the last time the page was seen
@@ -1611,7 +1627,11 @@
           return;
         }
         if (ph.phase === "pre") {
-          showSched("Shift starts at " + fmtClock(ph.startMin), "This page starts the shift by itself.", "Starts in " + fmtDuration(schedTs(z, ph.startMin) - Date.now()));
+          const leftMs = schedTs(z, ph.startMin) - Date.now();
+          const canStart = leftMs <= CONFIG.earlyStartMin * 60000;
+          showSched("Shift starts at " + fmtClock(ph.startMin),
+            "This page starts the shift by itself." + (canStart ? " Press Start to begin now." : ""),
+            "Starts in " + fmtDuration(leftMs), { start: canStart });
         } else if (ph.phase === "cleanup") {
           showSched("End-of-shift cleanup", "Unit timers are stopped. The shift ends at " + fmtClock(ph.endAt) + ".", "Ends in " + fmtDuration(schedTs(z, ph.endAt) - Date.now()));
         } else if (ph.phase === "closed") {
@@ -1646,13 +1666,13 @@
       }
       if (mode === "ended") { resumeShift(); return; }
       if (mode === "break" || mode === "lunch") {
-        // The scheduled time is over: prompt for Start, then go back to work by itself after the grace period
+        // The scheduled time is over: wait for Start (no automatic return to work)
         const kind = mode === "lunch" ? "Lunch" : "Break";
-        const graceMs = CONFIG.resumeGraceMin * 60000;
-        const lateMs = Date.now() - (state.pauseEnd || 0);
-        if (!state.pauseEnd || lateMs >= graceMs) { resumeFromPause(true); return; }
+        // const graceMs = CONFIG.resumeGraceMin * 60000;
+        // const lateMs = Date.now() - (state.pauseEnd || 0);
+        // if (!state.pauseEnd || lateMs >= graceMs) { resumeFromPause(true); return; }
         showSched(kind + " is over", "Press Start to go back to work. Time after " + fmtClock(state.pauseEndMin || 0) + " counts toward the unit.",
-          "Goes back to work in " + fmtDuration(graceMs - lateMs), { start: true });
+          "", { start: true });
         return;
       }
       if (state.awaitStart && !state.inUnit) {
