@@ -1,0 +1,1591 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Project Rabbit - Station</title>
+<style>
+  :root {
+    --bg: #f3f4f6;
+    --panel: #ffffff;
+    --border: #d1d5db;
+    --text: #1f2937;
+    --muted: #6b7280;
+    --accent: #2563eb;
+    --accent-dark: #1d4ed8;
+    --red: #dc2626;
+    --yellow: #eab308;
+    --green: #16a34a;
+    --off: #e5e7eb;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: "Segoe UI", Roboto, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    height: 100dvh;
+    display: grid;
+    grid-template-columns: 96px 1fr 210px;
+    gap: 12px;
+    padding: 12px;
+    overflow: hidden;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  button, select, input { font: inherit; }
+
+  /* ---------- Left column: form buttons ---------- */
+  .left-col {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .form-btn {
+    width: 84px;
+    height: 84px;
+    border-radius: 50%;
+    border: 2px solid var(--accent);
+    background: var(--panel);
+    color: var(--accent);
+    font-weight: 600;
+    font-size: 0.8rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    text-decoration: none;
+    padding: 8px;
+    line-height: 1.1;
+  }
+  .form-btn:active { background: #eff6ff; }
+  button.form-btn { cursor: pointer; }
+  .form-btn.demo-on { background: var(--accent); color: #fff; }
+  .form-btn:disabled { opacity: 0.4; }
+
+  /* ---------- Center column: progress + documents ---------- */
+  .center-col {
+    display: flex;
+    flex-direction: column;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .status-bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .order-info { font-size: 0.85rem; color: var(--muted); white-space: nowrap; }
+  .order-info strong { color: var(--text); }
+  .progress-wrap { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .progress-label { font-weight: 600; white-space: nowrap; }
+  .progress-track {
+    flex: 1;
+    height: 14px;
+    background: var(--off);
+    border-radius: 7px;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--accent);
+    transition: width 0.3s;
+  }
+  .small-btn {
+    border: 1px solid var(--border);
+    background: var(--panel);
+    border-radius: 6px;
+    padding: 8px 12px;
+    min-height: 40px;
+    white-space: nowrap;
+  }
+  .small-btn:disabled { opacity: 0.4; }
+  .small-btn.danger { color: var(--red); }
+
+  .doc-tabs {
+    display: flex;
+    gap: 4px;
+    padding: 6px 8px 0;
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+    align-items: flex-end;
+  }
+  .doc-tab {
+    border: 1px solid var(--border);
+    border-bottom: none;
+    background: var(--bg);
+    padding: 8px 14px;
+    border-radius: 6px 6px 0 0;
+    white-space: nowrap;
+    min-height: 40px;
+  }
+  .doc-tab.active { background: var(--panel); font-weight: 600; color: var(--accent); }
+  .doc-open {
+    margin-left: auto;
+    align-self: center;
+    margin-bottom: 6px;
+    color: var(--accent);
+    text-decoration: none;
+    white-space: nowrap;
+    padding: 6px 10px;
+  }
+  .doc-view { flex: 1; position: relative; }
+  .doc-view iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .doc-empty {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--muted); text-align: center; padding: 20px;
+  }
+
+  /* ---------- Right column: station, stoplight, next ---------- */
+  .right-col {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+  }
+  .station-select {
+    width: 100%;
+    min-height: 48px;
+    padding: 8px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--panel);
+    font-weight: 600;
+  }
+  .station-select:disabled { color: var(--text); opacity: 1; background: #f9fafb; }
+  .stoplight {
+    flex: 1;
+    min-height: 0;
+    background: #374151;
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-evenly;
+    padding: 10px;
+  }
+  .light {
+    width: min(70%, 22vh);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: #4b5563;
+    border: 3px solid #1f2937;
+    transition: background 0.2s, box-shadow 0.2s;
+  }
+  .light.red.on    { background: var(--red);    box-shadow: 0 0 20px var(--red); }
+  .light.yellow.on { background: var(--yellow); box-shadow: 0 0 20px var(--yellow); }
+  .light.green.on  { background: var(--green);  box-shadow: 0 0 20px var(--green); }
+  .light.red.flash { animation: flash 0.8s steps(1) infinite; }
+  @keyframes flash {
+    0%   { background: var(--red); box-shadow: 0 0 24px var(--red); }
+    50%  { background: #4b5563;    box-shadow: none; }
+  }
+  .timer { color: #fff; text-align: center; line-height: 1.2; }
+  .timer-elapsed { font-size: 1.8rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .timer-target { font-size: 0.8rem; color: #d1d5db; }
+  .next-btn {
+    min-height: 80px;
+    border: none;
+    border-radius: 8px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 1.2rem;
+    font-weight: 700;
+  }
+  .next-btn:active { background: var(--accent-dark); }
+  .next-btn:disabled { background: #9ca3af; }
+  .next-btn svg { width: 44px; height: 44px; display: block; margin: 0 auto; }
+
+  /* ---------- Dialogs ---------- */
+  dialog {
+    border: none;
+    border-radius: 10px;
+    padding: 0;
+    width: min(520px, 92vw);
+    max-height: 92vh;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+  }
+  dialog::backdrop { background: rgba(17,24,39,0.6); }
+  .dlg-body { padding: 20px 24px; overflow-y: auto; max-height: 92vh; }
+  .dlg-body h2 { margin: 0 0 16px; }
+  .field { margin-bottom: 14px; }
+  .field label.lbl { display: block; font-weight: 600; margin-bottom: 4px; }
+  .field input[type=text], .field input[type=number], .field select {
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+  .req { color: var(--red); }
+  .options-list {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 12px;
+  }
+  .options-list label {
+    display: flex; align-items: center; gap: 8px;
+    min-height: 40px;
+  }
+  .options-list input { width: 22px; height: 22px; }
+  .error { color: var(--red); min-height: 1.2em; margin: 4px 0 10px; font-size: 0.9rem; }
+  .dlg-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
+  .primary-btn {
+    border: none; border-radius: 6px;
+    background: var(--accent); color: #fff;
+    font-weight: 700; padding: 12px 20px; min-height: 48px;
+  }
+  .summary { margin: 0 0 16px; line-height: 1.6; }
+  .field[hidden], .options-list label[hidden] { display: none; }
+  /* ---------- Control panel (Demo Mode) ---------- */
+  .toggle-row { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; }
+  .toggle-row input { width: 24px; height: 24px; }
+  .speed-list { display: flex; flex-wrap: wrap; gap: 6px; }
+  .speed-btn {
+    flex: 1 1 60px;
+    min-height: 44px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--panel);
+    font-weight: 600;
+  }
+  .speed-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .speed-btn:disabled { opacity: 0.4; }
+  .demo-status { color: var(--muted); font-size: 0.9rem; margin: 4px 0 14px; min-height: 1.2em; }
+  /* ---------- Station page (backend connection) ---------- */
+  .station-name {
+    width: 100%;
+    min-height: 48px;
+    padding: 8px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: #f9fafb;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+  }
+  .conn-badge {
+    font-size: 0.8rem;
+    padding: 4px 8px;
+    border-radius: 999px;
+    white-space: nowrap;
+    background: var(--off);
+    color: var(--muted);
+  }
+  .conn-badge.ok   { background: #dcfce7; color: #166534; }
+  .conn-badge.warn { background: #fef9c3; color: #854d0e; }
+  .conn-badge.bad  { background: #fee2e2; color: #991b1b; }
+  .opt-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+  .opt-chip { border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; font-size: 0.9rem; }
+  .reason-list { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .reason-btn {
+    flex: 1 1 120px;
+    min-height: 56px;
+    border: 2px solid var(--red);
+    border-radius: 8px;
+    background: var(--panel);
+    color: var(--red);
+    font-weight: 700;
+  }
+  .reason-btn:active { background: #fef2f2; }
+  .reason-btn:disabled { opacity: 0.4; }
+  .disrupt-row {
+    display: flex; align-items: center; gap: 10px;
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px 10px; margin-bottom: 8px;
+  }
+  .disrupt-row .grow { flex: 1; }
+  .menu-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+  .menu-list .small-btn { min-height: 52px; text-align: left; }
+  .pin-input { font-size: 1.6rem; letter-spacing: 0.4em; text-align: center; }
+</style>
+</head>
+<body>
+
+<!-- ===================== LEFT COLUMN ===================== -->
+<div class="left-col">
+  <a id="formBtnTop" class="form-btn" target="_blank" rel="noopener">Form 1</a>
+  <button type="button" id="disruptBtn" class="form-btn" disabled>Disrup&shy;tions</button>
+  <button type="button" id="nextUnitBtn" class="form-btn" disabled>Next Unit</button>
+  <a id="formBtnBottom" class="form-btn" target="_blank" rel="noopener">Form 2</a>
+</div>
+
+<!-- ===================== CENTER COLUMN ===================== -->
+<div class="center-col">
+  <div class="status-bar">
+    <div class="order-info" id="orderInfo">No active order</div>
+    <div class="progress-wrap">
+      <span class="progress-label" id="progressLabel">Unit 0 of 0</span>
+      <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+    </div>
+    <span class="conn-badge" id="connBadge" aria-live="polite">Connecting...</span>
+  </div>
+  <div class="doc-tabs" id="docTabs"></div>
+  <div class="doc-view" id="docView">
+    <div class="doc-empty">No documents loaded.</div>
+  </div>
+</div>
+
+<!-- ===================== RIGHT COLUMN ===================== -->
+<div class="right-col">
+  <div id="stationName" class="station-name">Station</div>
+  <div class="stoplight" id="stoplight">
+    <div class="light red" id="lightRed"></div>
+    <div class="light yellow" id="lightYellow"></div>
+    <div class="light green" id="lightGreen"></div>
+    <div class="timer">
+      <div class="timer-elapsed" id="timerElapsed">00:00</div>
+      <div class="timer-target" id="timerTarget">Target --:--</div>
+    </div>
+  </div>
+  <button type="button" class="next-btn" id="nextBtn" disabled>Next Unit</button>
+</div>
+
+<!-- ===================== START SHIFT DIALOG (confirmation) ===================== -->
+<dialog id="setupDialog">
+  <div class="dlg-body">
+    <h2>Start Shift</h2>
+    <p class="summary" id="setupSummary"></p>
+    <div class="opt-chips" id="setupOptions"></div>
+    <div class="error" id="setupError" aria-live="polite"></div>
+    <div class="dlg-actions">
+      <button type="button" class="small-btn" id="setupRefreshBtn">Refresh</button>
+      <button type="button" class="primary-btn" id="setupStartBtn">Start Shift</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- ===================== ORDER COMPLETE / ORDER CHANGE DIALOG ===================== -->
+<dialog id="completeDialog">
+  <div class="dlg-body">
+    <h2 id="completeTitle">Order Complete</h2>
+    <p class="summary" id="completeSummary"></p>
+    <div class="opt-chips" id="completeOptions"></div>
+    <div class="dlg-actions">
+      <button type="button" class="small-btn" id="completeRefreshBtn">Refresh</button>
+      <button type="button" class="primary-btn" id="completeNextBtn">Start Next Order</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- ===================== DISRUPTIONS DIALOG ===================== -->
+<dialog id="disruptDialog">
+  <div class="dlg-body">
+    <h2 id="disruptTitle">Disruptions</h2>
+    <p class="summary" id="disruptText"></p>
+    <div id="disruptOpenList"></div>
+    <div class="reason-list" id="disruptReasons"></div>
+    <div class="dlg-actions">
+      <button type="button" class="primary-btn" id="disruptCloseBtn">Close</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- ===================== SECRET MENU: PIN ===================== -->
+<dialog id="pinDialog">
+  <form class="dlg-body" id="pinForm" novalidate>
+    <h2>Enter PIN</h2>
+    <div class="field">
+      <input type="password" id="pinInput" class="pin-input" inputmode="numeric" autocomplete="off" aria-label="PIN">
+    </div>
+    <div class="error" id="pinError" aria-live="polite"></div>
+    <div class="dlg-actions">
+      <button type="button" class="small-btn" id="pinCancelBtn">Cancel</button>
+      <button type="submit" class="primary-btn">OK</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- ===================== SECRET MENU ===================== -->
+<dialog id="secretDialog">
+  <div class="dlg-body">
+    <h2>Menu</h2>
+    <div class="menu-list">
+      <button type="button" class="small-btn" id="menuUndoBtn">Undo Last Unit</button>
+      <button type="button" class="small-btn danger" id="menuCancelBtn">Cancel Order (reset this page)</button>
+      <button type="button" class="small-btn" id="menuDemoBtn">Control Panel (Demo Mode)</button>
+      <button type="button" class="small-btn" id="menuRefreshBtn">Refresh Now</button>
+    </div>
+    <div class="demo-status" id="menuStatus" aria-live="polite"></div>
+    <div class="dlg-actions">
+      <button type="button" class="primary-btn" id="menuCloseBtn">Close</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- ===================== CONTROL PANEL DIALOG (DEMO MODE) ===================== -->
+<dialog id="demoDialog">
+  <div class="dlg-body">
+    <h2>Control Panel</h2>
+    <div class="field">
+      <label class="toggle-row"><input type="checkbox" id="demoToggle"> Demo Mode</label>
+    </div>
+    <div class="field">
+      <span class="lbl" style="display:block;font-weight:600;margin-bottom:4px;">Speed</span>
+      <div class="speed-list" id="demoSpeeds"></div>
+    </div>
+    <div class="demo-status" id="demoStatus" aria-live="polite"></div>
+    <div class="dlg-actions">
+      <button type="button" class="small-btn" id="demoPauseBtn">Pause</button>
+      <button type="button" class="small-btn" id="demoResetBtn">Reset Timer</button>
+      <button type="button" class="small-btn danger" id="demoExitBtn">Exit Demo</button>
+      <button type="button" class="primary-btn" id="demoCloseBtn">Close</button>
+    </div>
+  </div>
+</dialog>
+
+<script>
+/* =========================================================
+   CONFIGURATION - edit these values
+   ========================================================= */
+const CONFIG = {
+  // Apps Script web app URL (same URL as WEB_APP_URL in the Lead Page)
+  apiUrl: "https://script.google.com/macros/s/AKfycbwOmKvAbipVthccevZQI-8Qj2fv-s2Oe7EsNDd24e6uGV1FoiTnhjtONfqciyfEZ1dY4A/exec",
+
+  // Secret menu: tap the stoplight 5 times, then enter this PIN (soft PIN)
+  adminPin: "2026",
+  secretTaps: 5,
+  secretTapWindowMs: 3000,
+
+  // External monday.com form links (placeholders)
+  forms: {
+    top:    { label: "CI", url: "https://forms.monday.com/forms/99ea9ab1cc89fc4f0538be6123d4be65?r=use1&sub=&dept=ATO&prob=" },
+    bottom: { label: "Near Miss", url: "https://forms.monday.com/forms/c4846790d0582b06b975f55af4d611f4?r=use1" }
+  },
+
+  // Stations. The page link selects one: ?station=framing&key=...
+  //   key     : station id used by the backend (must match CFG.STATIONS in Code.gs)
+  //   name    : name shown on the page and used by CONFIG.documents
+  //   minutes : fallback target per unit. The Targets tab in the Google Sheet is used when available.
+  stations: [
+    { key: "framing",     name: "Framing",     minutes: 24 },
+    { key: "fabrication", name: "Fabrication", minutes: 23 },
+    { key: "uph1",        name: "UPH1",        minutes: 23 },
+    { key: "uph2",        name: "UPH2",        minutes: 23 },
+    { key: "build",       name: "Build",       minutes: 24 },
+    { key: "mech",        name: "Mech",        minutes: 23 }
+  ],
+  // Demo Mode speed choices (multiplier on real time)
+  demoRates: [1, 20, 50, 100, 250, 500, 1000],
+
+  // Stoplight: yellow starts at this fraction of the target time; red at 100%
+  yellowAt: 0.65,
+
+  // Disruption reasons
+  disruptReasons: ["Bad Parts", "Missing Parts", "Other"],
+
+  // Backend timing
+  pollFallbackSec: 30,   // used until the backend sends pollSeconds
+  retrySec: 10,          // resend interval for events that were not sent
+  nextUnitWaitMs: 8000,  // Next Unit waits this long for the backend before it uses saved data
+
+  // Option names come from the OptionMap tab in the Google Sheet (order.pageOptions).
+  // Documents (PDF / MP4). Placeholder data until the data source is wired in.
+  //   station : station name, or an array of station names (document shown at each)
+  //   options : [] = always shown for the station;
+  //             otherwise shown only if at least one listed option is selected
+  //   group   : optional; links standard SOPs to option SOPs that REPLACE them.
+  //             When a selected option has a document with the same station + group,
+  //             the standard document(s) in that group are hidden and the option
+  //             document(s) are shown in the position of the first standard document.
+  //             Option documents with no group are ADDED (not replaced).
+  //             Several option documents can share one group (one-to-many replacement).
+  //   url     : link used for "Open in new tab"
+  //   embedUrl: optional; used in the viewer instead of url
+  documents: [
+    // Framing STD Unit
+    // LHF STD Arm
+    {
+      station: "Framing", title: "LHF Arm", type: "pdf", options: [], group: "LHF Arm",
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20LHF%20STD%20Arm%20Frame%20SOP.pdf",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=a602afc3-2ea6-4a97-a4d5-dd0e734b2a0d"
+    },
+    {
+      station: "Framing", title: "LHF Arm Insert Panel", type: "pdf", options: [], group: "LHF Arm",
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20LHF%20STD%20Arm%20Insert%20Panel%20Frame%20SOP.pdf",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=4a04c3f8-b0d8-406b-900c-7ca392da9f1d"
+    },
+    // LHF Transfer Arm
+    {
+      station: "Framing", title: "LHF Upper Transfer Arm", type: "pdf", options: ["LHF Transfer Arm"], group: "LHF Arm",
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20LHF%20Upper%20TA%20Frame%20SOP.pdf",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=92bc9a48-a109-4b62-861e-438974e8f4fd"
+    },
+    {
+      station: "Framing", title: "LHF Lower Transfer Arm", type: "pdf", options: ["LHF Transfer Arm"], group: "LHF Arm",
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20LHF%20Lower%20TA%20Frame%20SOP.pdf",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=58410620-07d4-41a6-80cb-a0f884d343c5"
+    },
+    {
+      station: "Framing", title: "LHF Upper Transfer Arm Insert Panel", type: "pdf", options: ["LHF Transfer Arm"], group: "LHF Arm",
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20LHF%20Upper%20TA%20Insert%20Panel%20Frame%20SOP.pdf",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=048b0a52-6ee9-4856-a750-930b86f47af5"
+    },
+    {
+      station: "Framing", title: "LHF Lower Transfer Arm Insert Panel", type: "pdf", options: ["LHF Transfer Arm"], group: "LHF Arm",
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20LHF%20Lower%20TA%20Insert%20Panel%20Frame%20SOP.pdf",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=e21e2bce-e088-4193-955d-c3fe61161467"
+    },
+    // RHF STD Arm
+    {
+      station: "Framing", title: "RHF Arm", type: "pdf", options: [], group: "RHF Arm",
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20RHF%20STD%20Arm%20Frame%20SOP.pdf",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=3424e851-e3d4-4ae1-89b6-10cc6c4d8fc4"
+    },
+    {
+      station: "Framing", title: "RHF Arm Insert Panel", type: "pdf", options: [], group: "RHF Arm",
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20RHF%20STD%20Insert%20Panel%20Frame%20SOP.pdf",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=5697131b-f7fc-4687-b3c2-6be66860061c"
+    },
+    // RHF Transfer Arm
+    {
+      station: "Framing", title: "RHF Upper Transfer Arm", type: "pdf", options: ["RHF Transfer Arm"], group: "RHF Arm",
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20RHF%20Upper%20TA%20Frame%20SOP.pdf",
+      embedUrl: "https://eastus1-mediap.svc.ms/transform/thumbnail?provider=spo&farmid=193318&inputFormat=pdf&cs=fFNQTw&docid=https%3A%2F%2Fsauder.sharepoint.com%2F_api%2Fv2.0%2Fdrives%2Fb!kR0mpS6JrUuKx4LPV0M164TmFBVPJ0JNuAsJgqwx_hVx9YeZZRtHTafKdAQJao1t%2Fitems%2F015PISC3EGWCIGJLLUNFGIAQYOP6UCVN6F%3Ftempauth%3Dv1.eyJzaXRlaWQiOiJhNTI2MWQ5MS04OTJlLTRiYWQtOGFjNy04MmNmNTc0MzM1ZWIiLCJzbmlkIjoiODIiLCJhdWQiOiIwMDAwMDAwMy0wMDAwLTBmZjEtY2UwMC0wMDAwMDAwMDAwMDAvc2F1ZGVyLnNoYXJlcG9pbnQuY29tQDIyY2I3MzY3LWJhMTgtNGFjNi1hNDAyLWNmYWJhNWRmYmEzZSIsImV4cCI6IjE3OTY4NjA4MDAifQ.EgYI5PY8EAEaCzk2LjkxLjE4Ni4yIhRtaWNyb3NvZnQuc2hhcmVwb2ludCosQnE2QnIrUXBKMVZhTjZyWDkrZlRlTEJyRFlUbkc2Y1NrZDF5bitPd2VGdz0wmgE4AUoQaGFzaGVkcHJvb2Z0b2tlblIIWyJrbXNpIl1iBHRydWVqJDAwNWYxN2RhLTBiZDQtY2FkOC03Y2YyLThiMTg2MWMxZDEwOXIpMGguZnxtZW1iZXJzaGlwfDEwMDMyMDAzOTMwODAxNTRAbGl2ZS5jb216ATDCAScwIy5mfG1lbWJlcnNoaXB8ZHNpcmFjdXNhQHNhdWRlcm1mZy5jb23iARZIRElKQTd4SWJreUEyQjhQM0NtLUFB6gEHWyJDUDEiXfIBATE._nFDsPGc9_-7c5nZlhFFGmu9IgkwJBCF6FxrEu8ZtmA%26version%3DPublished&width=400&height=400&cb=63925765866"
+    },
+    {
+      station: "Framing", title: "RHF Lower Transfer Arm", type: "pdf", options: ["RHF Transfer Arm"], group: "RHF Arm",
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20RHF%20Lower%20TA%20Frame%20SOP.pdf",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=58410620-07d4-41a6-80cb-a0f884d343c5"
+    },
+    {
+      station: "Framing", title: "RHF Upper Transfer Arm Insert Panel", type: "pdf", options: ["RHF Transfer Arm"], group: "RHF Arm",
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20RHF%20Upper%20TA%20Insert%20Panel%20Frame%20SOP.pdf",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=048b0a52-6ee9-4856-a750-930b86f47af5"
+    },
+    {
+      station: "Framing", title: "RHF Lower Transfer Arm Insert Panel", type: "pdf", options: ["RHF Transfer Arm"], group: "RHF Arm",
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20RHF%20Lower%20TA%20Insert%20Panel%20Frame%20SOP.pdf",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=e21e2bce-e088-4193-955d-c3fe61161467"
+    },
+    {
+      station: "Framing", title: "Back", type: "pdf", options: [],
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20Back%20Frame%20SOP.pdf",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=1fef7527-b048-4b6c-a8cc-91f1ecaf430e"
+    },
+    {
+      station: "Framing", title: "Seat", type: "pdf", options: [], group: "Seat",
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20STD%20Seat%20Construction%20SOP.pdf",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=52bd932e-e5d6-4cc6-9f14-48281203831e"
+    },
+    {
+      station: "Framing", title: "Seat", type: "pdf", options: ["Quick Release"], group: "Seat",
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20Quick%20Release%20Seat%20Construction%20SOP.pdf",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=6b1f4ebf-3e7b-4828-ad4b-264992d3ee01"
+    },
+    {
+      station: "Framing", title: "Ottoman", type: "pdf", options: [],
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20Ottoman%20Frame%20SOP.pdf",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=8427daaa-8685-4904-b75e-b2771ebc74f6"
+    },    
+    // Fabrication STD Unit
+    {
+      station: "Fabrication", title: "Back", type: "pdf", options: [], group: "Back",
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20Back%20Fabrication%20SOP.pdf",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=5fb77356-b23b-4f7c-962d-ed23a6c21b31"
+    },
+    {
+      station: "Fabrication", title: "LHF Arm", type: "pdf", options: [],
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20LHF%20STD%20Arm%20Fabrication%20SOP.pdf",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=3687b7d2-48e3-4ba6-b331-fe14eac804b5"
+    },
+    {
+      station: "Fabrication", title: "LHF Arm Insert Panel", type: "pdf", options: [],
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20LHF%20STD%20Arm%20Insert%20Panel%20Fabrication%20SOP.pdf",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=a0682dbb-cd14-4d94-8643-d816b2f541da"
+    },
+    {
+      station: "Fabrication", title: "RHF Arm", type: "pdf", options: [],
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20RHF%20Arm%20Fabrication%20SOP.pdf",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=a28884df-4993-4794-810a-fb85adb837e2"
+    },
+    {
+      station: "Fabrication", title: "RHF Arm Insert Panel", type: "pdf", options: [],
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20RHF%20Insert%20Panel%20Fabrication%20SOP.pdf",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=83630e65-b5e0-4643-80fb-a103538ef11a"
+    },
+    // Heat & Massage Back
+    {
+      station: "Fabrication", title: "Back", type: "pdf", options: ["Heat & Massage"], group: "Back",
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20Heat_Massage%20Option%20Back%20Fabrication%20SOP.pdf",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=b8f44b0b-1583-4369-aca2-fd0d244486b8"
+    },
+    // LHF Transfer Arm
+    {
+      station: "Fabrication", title: "LHF Upper Transfer Arm", type: "pdf", options: ["LHF Transfer Arm"], group: "LHF Arm",
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20LHF%20Upper%20TA%20Fabrication%20SOP.pdf",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=f790bb8b-7e37-4064-a607-849b7a12ba20"
+    },
+    {
+      station: "Fabrication", title: "LHF Upper Transfer Arm Insert Panel", type: "pdf", options: ["LHF Transfer Arm"], group: "LHF Arm",
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20LHF%20Upper%20TA%20Insert%20Panel%20Fabrication%20SOP.pdf",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=e6a2ce72-f5d6-40c6-8e54-c0fa24a1203c"
+    },
+    {
+      station: "Fabrication", title: "LHF Lower Transfer Arm", type: "pdf", options: ["LHF Transfer Arm"], group: "LHF Arm",
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20LHF%20Lower%20TA%20Fabrication%20SOP.pdf",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=1404cc1a-ff0e-42e9-950e-e388f83ea2a0"
+    },
+    {
+      station: "Fabrication", title: "LHF Lower Transfer Arm Insert Panel", type: "pdf", options: ["LHF Transfer Arm"], group: "LHF Arm",
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20LHF%20Lower%20TA%20Insert%20Panel%20Fabrication%20SOP.pdf",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=a4a6634a-8d2a-4c65-9e57-88bd7e3bf143"
+    },
+    // RHF Transfer Arm
+    {
+      station: "Fabrication", title: "RHF Upper Transfer Arm", type: "pdf", options: ["RHF Transfer Arm"], group: "RHF Arm",
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20RHF%20Upper%20TA%20Fabrication%20SOP.pdf",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=030725f3-bcbc-4b5a-af71-e6bce781dffc"
+    },
+    {
+      station: "Fabrication", title: "RHF Upper Transfer Arm Insert Panel", type: "pdf", options: ["RHF Transfer Arm"], group: "RHF Arm",
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20RHF%20Upper%20TA%20Insert%20Panel%20Fabrication%20SOP.pdf",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=de216bd9-37e0-4900-9825-90712ccac61c"
+    },
+    {
+      station: "Fabrication", title: "RHF Lower Transfer Arm", type: "pdf", options: ["RHF Transfer Arm"], group: "RHF Arm",
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20RHF%20Lower%20TA%20Fabrication%20SOP.pdf",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=5ba25c06-5b78-4a14-a175-46de8084f012"
+    },
+    {
+      station: "Fabrication", title: "RHF Lower Transfer Arm Insert Panel", type: "pdf", options: ["RHF Transfer Arm"], group: "RHF Arm",
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20RHF%20Lower%20TA%20Insert%20Panel%20Fabrication%20SOP.pdf",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=b0a2a61f-3bb7-41a1-884b-aa465dab67ec"
+    },
+    // Arm Assembly (moved to UPH1 = LHF, UPH2 = RHF)
+    {
+      station: "UPH1", title: "LHF Arm", type: "pdf", options: [], group: "LHF Arm",
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20LHF%20STD%20Arm%20ASM%20SOP.pdf",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=12caaf1f-47de-4b54-b99f-41202f268c0f"
+    },
+    {
+      station: "UPH2", title: "RHF Arm", type: "pdf", options: [], group: "RHF Arm",
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20RHF%20STD%20Arm%20ASM%20SOP.pdf",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=82cbf76d-e114-4e7f-b034-fc8744846e13"
+    },
+    //  LHF Transfer Arm Assembly
+    {
+      station: "UPH1", title: "LHF TA Arm", type: "pdf", options: ["LHF Transfer Arm"], group: "LHF Arm",
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20TA%20ASM%20SOP.pdf",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=19489d11-fe2d-430b-8a03-c3bce23ceb8e"
+    },
+    {
+      station: "UPH2", title: "RHF TA Arm", type: "pdf", options: ["RHF Transfer Arm"], group: "RHF Arm",
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20TA%20ASM%20SOP.pdf",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=19489d11-fe2d-430b-8a03-c3bce23ceb8e"
+    },
+    // Flip Table
+        {
+      station: ["UPH1", "UPH2"], title: "Flip Table", type: "pdf", options: ["Flip Table"], group: "",
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20Flip%20Table%20ASM%20SOP.pdf",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=ee1f72ce-0d41-433c-862e-ab0670488230"
+    },
+    //Upholstery STD Unit
+    {
+      station: ["UPH1", "UPH2"], title: "Arm", type: "mp4", options: [], group: "Arm",
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20STD%20Arm%20Upholstery%20Video%20SOP.mp4",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=d9d38bc9-d11f-45c3-82e6-0e1e1f0f8821"
+    },
+    {
+      station: ["UPH1", "UPH2"], title: "Insert Panel", type: "mp4", options: [], group: "Insert Panel",
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20STD%20Arm%20Upholstery%20Video%20SOP.mp4",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=d9d38bc9-d11f-45c3-82e6-0e1e1f0f8821"
+    },
+    {
+      station: ["UPH1", "UPH2"], title: "Seat", type: "mp4", options: [],
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20Seat%20Upholstery%20Video%20SOP.mp4",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=8669eb41-b53e-4a2f-8bdb-7197a10d9ae4"
+    },
+    {
+      station: ["UPH1", "UPH2"], title: "Back", type: "mp4", options: [],
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20Back%20Upholstery%20Video%20SOP.mp4",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=5aedf603-80d5-447c-b240-72d86c3f70c3"
+    },   
+    {
+      station: ["UPH1", "UPH2"], title: "Ottoman", type: "mp4", options: [],
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20Ottoman%20Upholstery%20Video%20SOP.mp4",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=c61f0fc2-0e0c-428c-8e35-278b37cd2538"
+    },
+    {
+      station: ["UPH1", "UPH2"], title: "Calf Rest", type: "mp4", options: [],
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20Calf%20Rest%20Upholstery%20Video%20SOP.mp4",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=22ba35f9-8fab-4193-a61c-d8eaf687e7d3"
+    },
+    // Transfer Arm
+    {
+      station: ["UPH1", "UPH2"], title: "Upper Transfer Arm", type: "mp4", options: ["LHF Transfer Arm", "RHF Transfer Arm"], group: "Arm",
+      url: "https://sauder.sharepoint.com/sites/wielandbu/SOPs/Composer%20SOP%20Library/S65%20Accord%20Recliner/S65%20Accord%20Recliner%20Calf%20Rest%20Upholstery%20Video%20SOP.mp4",
+      embedUrl: "https://sauder.sharepoint.com/sites/wielandbu/_layouts/15/embed.aspx?UniqueId=22ba35f9-8fab-4193-a61c-d8eaf687e7d3"
+    },
+  ]
+};
+/* =========================================================
+   PAGE IDENTITY (from the URL: ?station=framing&key=...)
+   ========================================================= */
+const PARAMS = new URLSearchParams(location.search);
+const STATION = CONFIG.stations.find(s => s.key === String(PARAMS.get("station") || "").toLowerCase().trim()) || null;
+const API_KEY = PARAMS.get("key") || "";
+
+/* =========================================================
+   STATE
+   ========================================================= */
+const SKEY = STATION ? STATION.key : "none";
+const KEY_STATE      = "rabbit.state.v2." + SKEY;
+const KEY_STATE_DEMO = "rabbit.demo.state.v2." + SKEY; // demo orders are kept apart from real orders
+const KEY_CACHE      = "rabbit.cache.v2." + SKEY;      // last backend payload (used when offline)
+const KEY_OUTBOX     = "rabbit.outbox.v2." + SKEY;     // events waiting to be sent
+const KEY_DEMO       = "rabbit.demo";
+/* ---------- Demo clock ----------
+   clock() returns real time when Demo Mode is off.
+   In Demo Mode it returns accelerated time:
+     baseVirtual + (real time since baseReal) * rate
+   The base is moved forward each time the rate or pause changes,
+   so time already shown stays and only the rate changes from then on. */
+let demo = loadDemo();
+function loadDemo() {
+  try {
+    const d = JSON.parse(localStorage.getItem(KEY_DEMO));
+    if (d && typeof d === "object") return d;
+  } catch (e) {}
+  const now = Date.now();
+  return { on: false, rate: 100, paused: false, baseReal: now, baseVirtual: now };
+}
+function saveDemo() {
+  localStorage.setItem(KEY_DEMO, JSON.stringify(demo));
+}
+function clock() {
+  if (!demo.on) return Date.now();
+  if (demo.paused) return demo.baseVirtual;
+  return demo.baseVirtual + (Date.now() - demo.baseReal) * demo.rate;
+}
+function rebaseDemo() {
+  demo.baseVirtual = clock();
+  demo.baseReal = Date.now();
+}
+function stateKey() {
+  return demo.on ? KEY_STATE_DEMO : KEY_STATE;
+}
+/* state (null when the shift is not started):
+   { order, unit, unitsDone, inUnit, unitStart, lightSent, autoPrompted,
+     openDisruptions: [{ id, reason, source, start }], history: [{ order, unit, start, end }] } */
+let state = loadState();
+let activeDocIndex = 0;
+let cache = loadJson(KEY_CACHE);   // last station payload from the backend
+let outbox = loadJson(KEY_OUTBOX) || [];
+let conn = { online: false, error: "", lastOk: 0 };
+let busy = false;                  // true while Next Unit waits for the backend
+let pendingNext = null;            // order offered in the Complete dialog
+let disruptMode = "manual";        // "manual" | "auto"
+let pollTimer = null;
+let retryTimer = null;
+let flushPromise = null;
+let taps = [];
+
+function loadJson(k) {
+  try { return JSON.parse(localStorage.getItem(k)) || null; }
+  catch (e) { return null; }
+}
+function loadState() { return loadJson(stateKey()); }
+function saveState() {
+  if (state) localStorage.setItem(stateKey(), JSON.stringify(state));
+  else localStorage.removeItem(stateKey());
+}
+function saveCache() { localStorage.setItem(KEY_CACHE, JSON.stringify(cache)); }
+function saveOutbox() { localStorage.setItem(KEY_OUTBOX, JSON.stringify(outbox)); }
+
+const $ = (id) => document.getElementById(id);
+function inUnit() { return !!state && state.inUnit; }
+function newId() {
+  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  return Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+}
+function targetMs() {
+  const sec = cache && Number(cache.targetSec);
+  if (sec > 0) return sec * 1000;
+  return (STATION ? STATION.minutes : 0) * 60000;
+}
+function optionsOf(order) {
+  return order && Array.isArray(order.pageOptions) ? order.pageOptions : [];
+}
+
+/* =========================================================
+   FORMATTING
+   ========================================================= */
+function fmtDuration(ms) {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const mm = String(m).padStart(2, "0");
+  const ss = String(s).padStart(2, "0");
+  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+}
+function fmtTime(ts) {
+  const d = new Date(ts);
+  const p = (n) => String(n).padStart(2, "0");
+  return `${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function escapeHtml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function orderHtml(o) {
+  if (!o) return "";
+  const desc = o.productDesc ? `<br>${escapeHtml(o.productDesc)}` : "";
+  return `Order <strong>${escapeHtml(o.workOrder)}</strong>${desc}<br>` +
+         `Units done at this station: ${o.unitsDone || 0} of ${o.qty || 0}`;
+}
+function renderChips(el, order) {
+  const opts = optionsOf(order);
+  el.innerHTML = opts.length
+    ? opts.map(o => `<span class="opt-chip">${escapeHtml(o)}</span>`).join("")
+    : `<span class="opt-chip">Standard (no options)</span>`;
+}
+
+/* =========================================================
+   BACKEND: read
+   ========================================================= */
+async function refresh() {
+  if (!STATION || !API_KEY) return false;
+  try {
+    const url = `${CONFIG.apiUrl}?action=station&station=${encodeURIComponent(STATION.key)}&key=${encodeURIComponent(API_KEY)}`;
+    const res = await fetch(url, { cache: "no-store" });
+    const body = await res.json();
+    if (!body.ok) throw new Error(body.error || "Backend error");
+    applyPayload(body);
+    return true;
+  } catch (e) {
+    conn.online = false;
+    conn.error = String(e.message || e);
+    renderConn();
+    return false;
+  } finally {
+    schedulePoll();
+  }
+}
+function schedulePoll() {
+  clearTimeout(pollTimer);
+  const sec = (cache && Number(cache.pollSeconds)) || CONFIG.pollFallbackSec;
+  pollTimer = setTimeout(refresh, Math.max(5, sec) * 1000);
+}
+function applyPayload(p) {
+  cache = p;
+  saveCache();
+  conn.online = true;
+  conn.error = "";
+  conn.lastOk = Date.now();
+  // Keep local disruptions in step with the backend when nothing is waiting to be sent
+  if (state && !demo.on && outbox.length === 0 && Array.isArray(p.openDisruptions)) {
+    state.openDisruptions = p.openDisruptions.map(d => ({ id: d.id, reason: d.reason, source: d.source, start: d.start }));
+    saveState();
+  }
+  // Update order details (qty, options) for the order in progress
+  if (state && state.order && p.current && p.current.workOrder === state.order.workOrder) {
+    state.order = Object.assign({}, state.order, p.current, { unitsDone: state.unitsDone });
+    saveState();
+  }
+  if ($("setupDialog").open) fillSetup();
+  if ($("completeDialog").open && !inUnit()) fillComplete(null);
+  renderAll();
+}
+
+/* =========================================================
+   BACKEND: events (queued in localStorage, resent until accepted)
+   ========================================================= */
+function sendEvent(type, fields) {
+  if (demo.on) return; // Demo Mode sends nothing
+  outbox.push(Object.assign({ eventId: newId(), station: STATION.key, type: type, clientTs: Date.now() }, fields || {}));
+  saveOutbox();
+  renderConn();
+  flush();
+}
+function flush() {
+  if (flushPromise) return flushPromise;
+  if (!outbox.length || !STATION || !API_KEY) return Promise.resolve(true);
+  const batch = outbox.slice(0, 50);
+  flushPromise = (async () => {
+    try {
+      const res = await fetch(CONFIG.apiUrl, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" }, // no CORS preflight
+        body: JSON.stringify({ kind: "event", key: API_KEY, station: STATION.key, events: batch })
+      });
+      const body = await res.json();
+      if (!body.ok) throw new Error(body.error || "Backend error");
+      const done = new Set();
+      (body.results || []).forEach(r => {
+        done.add(r.eventId); // accepted, duplicate or rejected: do not resend
+        if (r.ok === false) console.warn("Event rejected:", r.eventId, r.error);
+        if (r.ok === false) conn.error = "Event rejected: " + r.error;
+      });
+      outbox = outbox.filter(e => !done.has(e.eventId));
+      saveOutbox();
+      if (body.state) applyPayload(body.state);
+      return true;
+    } catch (e) {
+      conn.online = false;
+      conn.error = String(e.message || e);
+      return false;
+    } finally {
+      flushPromise = null;
+      renderConn();
+      clearTimeout(retryTimer);
+      if (outbox.length) retryTimer = setTimeout(flush, (conn.online ? 0.2 : CONFIG.retrySec) * 1000);
+    }
+  })();
+  return flushPromise;
+}
+// Sends everything in the outbox (several batches if needed). true = outbox is empty.
+async function flushAll() {
+  for (let i = 0; i < 5 && outbox.length; i++) {
+    if (!(await flush())) return false;
+  }
+  return outbox.length === 0;
+}
+function withTimeout(p, ms) {
+  return Promise.race([p, new Promise(r => setTimeout(() => r(false), ms))]);
+}
+
+/* =========================================================
+   INITIAL SETUP
+   ========================================================= */
+function init() {
+  // Form buttons
+  $("formBtnTop").href = CONFIG.forms.top.url;
+  $("formBtnTop").textContent = CONFIG.forms.top.label;
+  $("formBtnBottom").href = CONFIG.forms.bottom.url;
+  $("formBtnBottom").textContent = CONFIG.forms.bottom.label;
+
+  if (!STATION || !API_KEY) {
+    $("stationName").textContent = STATION ? STATION.name : "No station";
+    $("docView").innerHTML = `<div class="doc-empty">This link is not complete.<br>` +
+      `Use: ?station=framing&amp;key=STATION_KEY<br>` +
+      `Stations: ${CONFIG.stations.map(s => s.key).join(", ")}</div>`;
+    $("connBadge").textContent = "Not configured";
+    $("connBadge").className = "conn-badge bad";
+    return;
+  }
+  $("stationName").textContent = STATION.name;
+  document.title = "Project Rabbit - " + STATION.name;
+
+  // Events
+  $("setupStartBtn").addEventListener("click", startShift);
+  $("setupRefreshBtn").addEventListener("click", async () => { $("setupError").textContent = "Refreshing..."; await refresh(); fillSetup(); });
+  $("setupDialog").addEventListener("cancel", (e) => e.preventDefault());    // block Esc
+  $("completeDialog").addEventListener("cancel", (e) => e.preventDefault()); // block Esc
+  $("completeNextBtn").addEventListener("click", startPendingOrder);
+  $("completeRefreshBtn").addEventListener("click", async () => { await refresh(); fillComplete(null); });
+  $("nextBtn").addEventListener("click", onNextClick);
+  $("nextUnitBtn").addEventListener("click", onNextUnitClick);
+
+  // Disruptions
+  CONFIG.disruptReasons.forEach(r => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "reason-btn";
+    b.textContent = r;
+    b.addEventListener("click", () => startDisruption(r));
+    $("disruptReasons").appendChild(b);
+  });
+  $("disruptBtn").addEventListener("click", () => openDisrupt("manual"));
+  $("disruptCloseBtn").addEventListener("click", () => $("disruptDialog").close());
+  $("disruptDialog").addEventListener("cancel", (e) => { if (disruptMode === "auto") e.preventDefault(); });
+  $("disruptDialog").addEventListener("click", (e) => {
+    if (e.target === $("disruptDialog") && disruptMode !== "auto") $("disruptDialog").close();
+  });
+
+  // Secret menu: tap the stoplight 5 times, then the PIN
+  $("stoplight").addEventListener("click", onStoplightTap);
+  $("pinForm").addEventListener("submit", (e) => { e.preventDefault(); checkPin(); });
+  $("pinCancelBtn").addEventListener("click", () => $("pinDialog").close());
+  $("menuUndoBtn").addEventListener("click", undoUnit);
+  $("menuCancelBtn").addEventListener("click", cancelOrder);
+  $("menuDemoBtn").addEventListener("click", () => { $("secretDialog").close(); renderDemoPanel(); $("demoDialog").showModal(); });
+  $("menuRefreshBtn").addEventListener("click", async () => {
+    $("menuStatus").textContent = "Refreshing...";
+    await flush();
+    const ok = await refresh();
+    $("menuStatus").textContent = ok ? "Refreshed." : "Refresh failed: " + conn.error;
+  });
+  $("menuCloseBtn").addEventListener("click", () => $("secretDialog").close());
+  closeOnBackdrop($("pinDialog"));
+  closeOnBackdrop($("secretDialog"));
+
+  // Control Panel (Demo Mode)
+  $("demoCloseBtn").addEventListener("click", () => $("demoDialog").close());
+  closeOnBackdrop($("demoDialog"));
+  CONFIG.demoRates.forEach(r => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "speed-btn";
+    b.dataset.rate = r;
+    b.textContent = r + "x";
+    b.addEventListener("click", () => setDemoRate(r));
+    $("demoSpeeds").appendChild(b);
+  });
+  $("demoToggle").addEventListener("change", (e) => setDemoMode(e.target.checked));
+  $("demoPauseBtn").addEventListener("click", toggleDemoPause);
+  $("demoResetBtn").addEventListener("click", resetDemoTimer);
+  $("demoExitBtn").addEventListener("click", () => { setDemoMode(false); $("demoDialog").close(); });
+
+  renderAll();
+  renderDemoPanel();
+  renderConn();
+  setInterval(tick, 250);
+
+  // Send events left from before, then load the work for this station
+  flush().then(() => refresh()).then(() => {
+    restoreFromServer();
+    if (!state) openSetup();
+    else if (!state.inUnit) offerNext(undefined);
+  });
+}
+// The page was reloaded or storage was cleared while the backend shows a unit in progress
+function restoreFromServer() {
+  if (state || demo.on || !cache || !cache.state || !cache.current) return;
+  const s = cache.state;
+  if (!s.inUnit || s.currentWO !== cache.current.workOrder) return;
+  state = {
+    order: cache.current, unit: s.currentUnit || cache.current.nextUnit,
+    unitsDone: cache.current.unitsDone || 0, inUnit: true, unitStart: s.unitStart || Date.now(),
+    lightSent: s.stoplight, autoPrompted: false, openDisruptions: [], history: []
+  };
+  (cache.openDisruptions || []).forEach(d => state.openDisruptions.push({ id: d.id, reason: d.reason, source: d.source, start: d.start }));
+  saveState();
+  renderAll();
+}
+
+/* =========================================================
+   START SHIFT (confirmation of the assigned order)
+   ========================================================= */
+function openSetup() {
+  fillSetup();
+  if (!$("setupDialog").open) $("setupDialog").showModal();
+}
+function fillSetup() {
+  const o = cache && cache.current;
+  $("setupError").textContent = "";
+  if (!cache) {
+    $("setupSummary").innerHTML = `<strong>${escapeHtml(STATION.name)}</strong><br>Waiting for connection. No saved data is available.`;
+    $("setupOptions").innerHTML = "";
+    $("setupStartBtn").disabled = true;
+    return;
+  }
+  const offline = conn.online ? "" : "<br><em>Offline: this is the last saved order.</em>";
+  if (!o) {
+    $("setupSummary").innerHTML = `<strong>${escapeHtml(STATION.name)}</strong><br>No order is assigned to this station. Wait for the lead, then press Refresh.${offline}`;
+    $("setupOptions").innerHTML = "";
+    $("setupStartBtn").disabled = true;
+    return;
+  }
+  $("setupSummary").innerHTML = `<strong>${escapeHtml(STATION.name)}</strong><br>${orderHtml(o)}<br>Next unit: ${o.nextUnit}${offline}`;
+  renderChips($("setupOptions"), o);
+  $("setupStartBtn").disabled = false;
+}
+function startShift() {
+  const o = cache && cache.current;
+  if (!o) { $("setupError").textContent = "No order is assigned."; return; }
+  state = { order: o, unit: 0, unitsDone: o.unitsDone || 0, inUnit: false, unitStart: 0,
+            lightSent: "idle", autoPrompted: false, openDisruptions: [], history: [] };
+  saveState();
+  sendEvent("SHIFT_START", {});
+  startUnit(o, o.nextUnit || (state.unitsDone + 1), clock());
+  $("setupDialog").close();
+  activeDocIndex = 0;
+  renderAll();
+}
+
+/* =========================================================
+   UNIT ACTIONS
+   ========================================================= */
+const ARROW_SVG =
+  '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" ' +
+  'stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">' +
+  '<path d="M4 12h16"/><path d="M13 5l7 7-7 7"/></svg>';
+function startUnit(order, unitNo, startTs) {
+  state.order = order;
+  state.unit = unitNo;
+  state.unitsDone = Math.max(0, unitNo - 1);
+  state.inUnit = true;
+  state.unitStart = startTs;
+  state.lightSent = "green";
+  state.autoPrompted = false;
+  saveState();
+  sendEvent("UNIT_START", { workOrder: order.workOrder, unit: unitNo, clientTs: demo.on ? startTs : Date.now() });
+}
+function isOnLastDoc() {
+  const docs = getVisibleDocs();
+  return !inUnit() || docs.length === 0 || activeDocIndex >= docs.length - 1;
+}
+function updateNextBtn() {
+  const btn = $("nextBtn");
+  if (isOnLastDoc()) {
+    btn.textContent = busy ? "Saving..." : "Next Unit";
+    btn.removeAttribute("aria-label");
+  } else {
+    btn.innerHTML = ARROW_SVG;
+    btn.setAttribute("aria-label", "Next SOP");
+  }
+}
+function onNextClick() {
+  if (!inUnit() || busy) return;
+  if (!isOnLastDoc()) {
+    activeDocIndex++;
+    renderDocs();
+    updateNextBtn();
+    return;
+  }
+  activeDocIndex = 0; // restart SOPs for the next unit
+  finishUnit();
+}
+// Sidebar "Next Unit": skip remaining SOPs and go straight to the next unit
+function onNextUnitClick() {
+  if (!inUnit() || busy) return;
+  activeDocIndex = 0; // restart SOPs for the next unit
+  finishUnit();
+}
+async function finishUnit() {
+  if (!inUnit() || busy) return;
+  busy = true;
+  const now = clock();
+  const o = state.order;
+  state.history.push({ order: o, unit: state.unit, start: state.unitStart, end: now });
+  if (state.history.length > 20) state.history.shift();
+  state.unitsDone = state.unit;
+  state.inUnit = false;
+  state.openDisruptions = []; // UNIT_DONE also ends open disruptions in the backend
+  if ($("disruptDialog").open) $("disruptDialog").close();
+  saveState();
+  sendEvent("UNIT_DONE", { workOrder: o.workOrder, unit: state.unit });
+  renderAll();
+  // Ask the backend for the next assignment (rule A: the lead may have changed the order)
+  let fresh = false;
+  if (!demo.on) fresh = (await withTimeout(flushAll(), CONFIG.nextUnitWaitMs)) === true;
+  busy = false;
+  const next = pickNext(fresh);
+  if (next && next.workOrder === o.workOrder) {
+    startUnit(Object.assign({}, o, next), next.nextUnit || (state.unitsDone + 1), clock());
+    renderAll();
+    return;
+  }
+  offerNext(next);
+}
+// fresh = true when the backend has the UNIT_DONE and the cache is current
+function pickNext(fresh) {
+  const o = state.order;
+  if (fresh && cache) return cache.current || null;
+  // Saved data: continue the same order while units remain, else the first upcoming order
+  if (state.unitsDone < (o.qty || 0)) return Object.assign({}, o, { unitsDone: state.unitsDone, nextUnit: state.unitsDone + 1 });
+  const up = (cache && cache.upcoming) || [];
+  return up.find(u => u.workOrder !== o.workOrder && (u.unitsDone || 0) < (u.qty || 0)) || null;
+}
+// next = undefined: work it out from saved data (page load or Demo Mode switch)
+function offerNext(next) {
+  if (next === undefined) next = demo.on ? pickNext(false) : ((cache && cache.current) || null);
+  pendingNext = next;
+  fillComplete(next);
+  renderAll();
+  if (!$("completeDialog").open) $("completeDialog").showModal();
+}
+function fillComplete(next) {
+  if (next === null) next = demo.on ? pendingNext : (cache && cache.current) || null;
+  const o = state && state.order;
+  // Saved data can still show the order this station just finished
+  if (next && o && next.workOrder === o.workOrder && state.unitsDone >= (o.qty || 0)) next = null;
+  pendingNext = next;
+  const recs = state ? state.history.filter(h => o && h.order.workOrder === o.workOrder) : [];
+  const avgMs = recs.length ? recs.reduce((a, r) => a + (r.end - r.start), 0) / recs.length : 0;
+  const finished = o && state.unitsDone >= (o.qty || 0);
+  $("completeTitle").textContent = finished ? "Order Complete" : "Order Changed";
+  let html = o
+    ? `Order <strong>${escapeHtml(o.workOrder)}</strong> at <strong>${escapeHtml(STATION.name)}</strong>: ` +
+      `${state.unitsDone} of ${o.qty} units done.` +
+      (recs.length ? `<br>Average per unit (this page): ${fmtDuration(avgMs)}` : "") +
+      (finished ? "" : "<br>The lead changed the order sequence.")
+    : "";
+  if (next) {
+    html += `<br><br><strong>Next:</strong><br>${orderHtml(next)}`;
+    renderChips($("completeOptions"), next);
+  } else {
+    html += "<br><br>No more orders are assigned to this station. Wait for the lead, then press Refresh.";
+    $("completeOptions").innerHTML = "";
+  }
+  if (!conn.online && !demo.on) html += "<br><em>Offline: this is saved data.</em>";
+  $("completeSummary").innerHTML = html;
+  $("completeNextBtn").disabled = !next;
+}
+function startPendingOrder() {
+  const n = pendingNext;
+  if (!n || !state) return;
+  $("completeDialog").close();
+  activeDocIndex = 0;
+  startUnit(n, n.nextUnit || ((n.unitsDone || 0) + 1), clock());
+  renderAll();
+}
+// Secret menu: puts the last finished unit back in progress, timed from its original start
+function undoUnit() {
+  if (!state || !state.history.length) { $("menuStatus").textContent = "No finished unit to undo."; return; }
+  const last = state.history[state.history.length - 1];
+  if (!confirm(`Undo unit ${last.unit} of order ${last.order.workOrder}? The current unit time is lost.`)) return;
+  state.history.pop();
+  sendEvent("UNIT_UNDO", { workOrder: last.order.workOrder, unit: last.unit });
+  state.order = last.order;
+  state.unit = last.unit;
+  state.unitsDone = last.unit - 1;
+  state.inUnit = true;
+  state.unitStart = last.start;
+  state.autoPrompted = true; // no new over-target prompt for a resumed unit
+  state.openDisruptions = [];
+  saveState();
+  sendEvent("UNIT_START", { workOrder: last.order.workOrder, unit: last.unit, clientTs: demo.on ? last.start : Date.now() - (clock() - last.start) });
+  if ($("completeDialog").open) $("completeDialog").close();
+  $("secretDialog").close();
+  activeDocIndex = 0;
+  renderAll();
+}
+// Secret menu: local reset only. Nothing is sent to the backend.
+function cancelOrder() {
+  if (!state) { $("menuStatus").textContent = "No active order."; return; }
+  if (!confirm("Reset this page? The local order and unit timer are cleared. Nothing is sent to the backend.")) return;
+  state = null;
+  saveState();
+  $("secretDialog").close();
+  if ($("completeDialog").open) $("completeDialog").close();
+  renderAll();
+  openSetup();
+}
+
+/* =========================================================
+   DISRUPTIONS
+   ========================================================= */
+function currentColor() {
+  if (!inUnit()) return "idle";
+  const t = targetMs();
+  const ratio = t > 0 ? (clock() - state.unitStart) / t : 1;
+  return ratio >= 1 ? "red" : (ratio >= CONFIG.yellowAt ? "yellow" : "green");
+}
+function openDisrupt(mode) {
+  if (!state) return;
+  disruptMode = mode;
+  renderDisrupt();
+  if (!$("disruptDialog").open) $("disruptDialog").showModal();
+}
+function renderDisrupt() {
+  const auto = disruptMode === "auto";
+  $("disruptTitle").textContent = auto ? "Over Target Time" : "Disruptions";
+  $("disruptText").textContent = auto
+    ? "This unit is over the target time. Choose a reason."
+    : (state && state.openDisruptions.length ? "Open disruptions:" : "Choose a reason to start a disruption.");
+  $("disruptCloseBtn").hidden = auto;
+  const list = $("disruptOpenList");
+  list.innerHTML = "";
+  if (!auto && state) {
+    state.openDisruptions.forEach(d => {
+      const row = document.createElement("div");
+      row.className = "disrupt-row";
+      row.innerHTML = `<div class="grow"><strong>${escapeHtml(d.reason)}</strong><br>` +
+        `<span class="order-info">Started ${fmtTime(d.start)}${d.source === "auto" ? " (over target)" : ""}</span></div>`;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "primary-btn";
+      b.textContent = "Resolved";
+      b.addEventListener("click", () => resolveDisruption(d.id));
+      row.appendChild(b);
+      list.appendChild(row);
+    });
+  }
+  $("disruptReasons").querySelectorAll("button").forEach(b => b.disabled = !state);
+}
+function startDisruption(reason) {
+  if (!state) return;
+  const auto = disruptMode === "auto";
+  const start = auto && state.redAt ? state.redAt : clock();
+  const d = { id: newId(), reason: reason, source: auto ? "auto" : "manual", start: start };
+  state.openDisruptions.push(d);
+  saveState();
+  sendEvent("DISRUPT_START", {
+    disruptionId: d.id, workOrder: state.order.workOrder, unit: state.unit,
+    reason: reason, source: d.source, clientTs: demo.on ? start : Date.now() - (clock() - start)
+  });
+  disruptMode = "manual";
+  renderDisrupt();
+  renderAll();
+}
+function resolveDisruption(id) {
+  if (!state) return;
+  state.openDisruptions = state.openDisruptions.filter(d => d.id !== id);
+  const color = currentColor();
+  state.lightSent = state.openDisruptions.length ? "red" : color;
+  saveState();
+  sendEvent("DISRUPT_END", { disruptionId: id, stoplight: color });
+  renderDisrupt();
+  renderAll();
+}
+
+/* =========================================================
+   RENDERING
+   ========================================================= */
+function renderAll() {
+  renderStatus();
+  renderDocs();
+  updateNextBtn();
+  tick();
+}
+function renderConn() {
+  const b = $("connBadge");
+  if (demo.on) { b.textContent = "Demo Mode"; b.className = "conn-badge warn"; return; }
+  if (conn.online && !outbox.length && !conn.error) { b.textContent = "Online"; b.className = "conn-badge ok"; return; }
+  if (conn.online && outbox.length) { b.textContent = `Sending ${outbox.length}...`; b.className = "conn-badge warn"; return; }
+  if (conn.online && conn.error) { b.textContent = "Warning"; b.title = conn.error; b.className = "conn-badge warn"; return; }
+  b.textContent = outbox.length ? `Offline (${outbox.length} waiting)` : "Offline";
+  b.title = conn.error;
+  b.className = "conn-badge bad";
+}
+function renderStatus() {
+  if (!state || !state.order) {
+    $("orderInfo").textContent = "No active order";
+    $("progressLabel").textContent = "Unit 0 of 0";
+    $("progressFill").style.width = "0%";
+    $("nextBtn").disabled = true;
+    $("nextUnitBtn").disabled = true;
+    $("disruptBtn").disabled = true;
+    renderConn();
+    return;
+  }
+  const o = state.order;
+  const qty = o.qty || 0;
+  const shown = state.inUnit ? state.unit : state.unitsDone;
+  $("orderInfo").innerHTML = `Order <strong>${escapeHtml(o.workOrder)}</strong>`;
+  $("progressLabel").textContent = `Unit ${shown} of ${qty}`;
+  $("progressFill").style.width = `${qty ? (state.unitsDone / qty) * 100 : 0}%`;
+  $("nextBtn").disabled = !state.inUnit || busy;
+  $("nextUnitBtn").disabled = !state.inUnit || busy;
+  $("disruptBtn").disabled = false;
+  $("disruptBtn").classList.toggle("demo-on", state.openDisruptions.length > 0);
+  renderConn();
+}
+function getVisibleDocs() {
+  const station = STATION ? STATION.name : "";
+  const order = state ? state.order : (cache && cache.current);
+  const selected = optionsOf(order);
+  const atStation = (d) => Array.isArray(d.station) ? d.station.includes(station) : d.station === station;
+  const stationDocs = CONFIG.documents.filter(atStation);
+  const isStandard = (d) => !d.options || d.options.length === 0;
+  const isActiveOption = (d) => !isStandard(d) && d.options.some(o => selected.includes(o));
+  // Groups taken over by a selected option at this station
+  const replacedGroups = new Set(
+    stationDocs.filter(d => d.group && isActiveOption(d)).map(d => d.group)
+  );
+  const result = [];
+  const used = new Set();
+  stationDocs.forEach(d => {
+    if (used.has(d)) return;
+    if (isStandard(d)) {
+      if (d.group && replacedGroups.has(d.group)) {
+        // Put all active option documents for this group in the standard document's position
+        stationDocs
+          .filter(r => r.group === d.group && isActiveOption(r) && !used.has(r))
+          .forEach(r => { result.push(r); used.add(r); });
+        used.add(d); // hide the standard document
+        return;
+      }
+      result.push(d);
+      used.add(d);
+      return;
+    }
+    // Option document: no group (add-on) or group with no standard document
+    if (isActiveOption(d)) {
+      result.push(d);
+      used.add(d);
+    }
+  });
+  return result;
+}
+function renderDocs() {
+  if (!STATION) return;
+  const docs = getVisibleDocs();
+  const tabs = $("docTabs");
+  const view = $("docView");
+  tabs.innerHTML = "";
+  if (docs.length === 0) {
+    view.innerHTML = `<div class="doc-empty">No documents for this station and options.</div>`;
+    return;
+  }
+  if (activeDocIndex >= docs.length) activeDocIndex = 0;
+  docs.forEach((d, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "doc-tab" + (i === activeDocIndex ? " active" : "");
+    b.textContent = d.title;
+    b.addEventListener("click", () => { activeDocIndex = i; renderDocs(); updateNextBtn(); });
+    tabs.appendChild(b);
+  });
+  const doc = docs[activeDocIndex];
+  const open = document.createElement("a");
+  open.className = "doc-open";
+  open.href = doc.url;
+  open.target = "_blank";
+  open.rel = "noopener";
+  open.textContent = "Open in new tab \u2197";
+  tabs.appendChild(open);
+  const src = doc.embedUrl || doc.url;
+  const existing = view.querySelector("iframe");
+  if (existing && existing.dataset.src === src) return; // avoid reloading the same file
+  view.innerHTML = "";
+  const frame = document.createElement("iframe");
+  frame.src = src;
+  frame.dataset.src = src;
+  frame.title = doc.title;
+  frame.setAttribute("allow", "fullscreen");
+  view.appendChild(frame);
+}
+function setLight(color, flashing) {
+  ["Red", "Yellow", "Green"].forEach(c => {
+    const el = $("light" + c);
+    el.classList.toggle("on", c.toLowerCase() === color);
+    el.classList.remove("flash");
+  });
+  if (flashing) $("lightRed").classList.add("flash");
+}
+function tick() {
+  if (!STATION) return;
+  const t = targetMs();
+  $("timerTarget").textContent = `Target ${fmtDuration(t)}`;
+  if (!inUnit()) {
+    $("timerElapsed").textContent = "00:00";
+    setLight(null, false);
+    return;
+  }
+  const elapsed = clock() - state.unitStart;
+  $("timerElapsed").textContent = fmtDuration(elapsed);
+  const color = currentColor();
+  const open = state.openDisruptions.length > 0;
+  if (open || color === "red") setLight("red", true);
+  else setLight(color, false);
+  // Report color changes to the backend (an open disruption keeps the backend light red)
+  if (!open && color !== state.lightSent) {
+    state.lightSent = color;
+    saveState();
+    sendEvent("LIGHT_CHANGE", { workOrder: state.order.workOrder, unit: state.unit, stoplight: color });
+  }
+  // Red light: ask the operator for a disruption reason, once per unit
+  if (color === "red" && !open && !state.autoPrompted) {
+    state.autoPrompted = true;
+    state.redAt = state.unitStart + t;
+    saveState();
+    if (!$("setupDialog").open && !$("completeDialog").open) openDisrupt("auto");
+  }
+}
+
+/* =========================================================
+   SECRET MENU
+   ========================================================= */
+function onStoplightTap() {
+  const now = Date.now();
+  taps = taps.filter(t => now - t < CONFIG.secretTapWindowMs);
+  taps.push(now);
+  if (taps.length >= CONFIG.secretTaps) {
+    taps = [];
+    $("pinInput").value = "";
+    $("pinError").textContent = "";
+    $("pinDialog").showModal();
+    $("pinInput").focus();
+  }
+}
+function checkPin() {
+  if ($("pinInput").value !== String(CONFIG.adminPin)) {
+    $("pinError").textContent = "Wrong PIN.";
+    $("pinInput").value = "";
+    return;
+  }
+  $("pinDialog").close();
+  $("menuStatus").textContent = "";
+  $("menuUndoBtn").disabled = !state || !state.history.length;
+  $("menuCancelBtn").disabled = !state;
+  $("secretDialog").showModal();
+}
+
+/* =========================================================
+   CONTROL PANEL (DEMO MODE) - local only, nothing is sent
+   ========================================================= */
+function closeOnBackdrop(dlg) {
+  // A click on the dialog element itself (not its content) is a click on the backdrop
+  dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+}
+function setDemoMode(on) {
+  if (on === demo.on) { renderDemoPanel(); return; }
+  if (on) {
+    demo.baseReal = Date.now(); // continue demo time from where it stopped
+    demo.on = true;
+  } else {
+    rebaseDemo();               // freeze demo time while Demo Mode is off
+    demo.on = false;
+  }
+  saveDemo();
+  // Swap to the order that belongs to this mode
+  state = loadState();
+  activeDocIndex = 0;
+  ["completeDialog", "setupDialog", "disruptDialog"].forEach(id => { if ($(id).open) $(id).close(); });
+  renderAll();
+  renderDemoPanel();
+  if (!state) openSetup();
+  else if (!state.inUnit) offerNext(undefined);
+}
+function setDemoRate(r) {
+  if (!demo.on) return;
+  rebaseDemo();
+  demo.rate = r;
+  saveDemo();
+  renderDemoPanel();
+  tick();
+}
+function toggleDemoPause() {
+  if (!demo.on) return;
+  if (demo.paused) {
+    demo.baseReal = Date.now();
+    demo.paused = false;
+  } else {
+    rebaseDemo();
+    demo.paused = true;
+  }
+  saveDemo();
+  renderDemoPanel();
+  tick();
+}
+function resetDemoTimer() {
+  if (!demo.on || !inUnit()) return;
+  state.unitStart = clock();
+  state.autoPrompted = false;
+  saveState();
+  tick();
+}
+function renderDemoPanel() {
+  $("demoToggle").checked = demo.on;
+  $("demoSpeeds").querySelectorAll(".speed-btn").forEach(b => {
+    b.disabled = !demo.on;
+    b.classList.toggle("active", demo.on && Number(b.dataset.rate) === demo.rate);
+  });
+  $("demoPauseBtn").textContent = demo.paused ? "Resume" : "Pause";
+  $("demoPauseBtn").disabled = !demo.on;
+  $("demoResetBtn").disabled = !demo.on || !inUnit();
+  $("demoExitBtn").disabled = !demo.on;
+  $("demoStatus").textContent = demo.on
+    ? `Demo Mode is on at ${demo.rate}x${demo.paused ? " (paused)" : ""}. Demo orders are kept apart from real orders. Nothing is sent to the backend.`
+    : "Demo Mode is off. The timer uses real time.";
+  renderConn();
+}
+init();
+</script>
+</body>
+</html>
