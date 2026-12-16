@@ -110,6 +110,21 @@
     .form-btn:disabled {
       opacity: 0.4;
     }
+    /* Control Panel button (demo key only): orange rounded rectangle */
+    .form-btn.panel-btn {
+      height: 64px;
+      border-radius: 12px;
+      border-color: var(--orange);
+      color: var(--orange);
+      cursor: pointer;
+    }
+    .form-btn.panel-btn:active {
+      background: #fff7ed;
+    }
+    /* .form-btn sets display: flex, which overrides the hidden attribute */
+    .form-btn[hidden] {
+      display: none;
+    }
 
     /* ---------- Center column: progress + documents ---------- */
     .center-col {
@@ -672,7 +687,10 @@
     <a id="formBtnTop" class="form-btn" target="_blank" rel="noopener">Form 1</a>
     <button type="button" id="disruptBtn" class="form-btn" disabled>Disrup&shy;tions</button>
     <a id="formBtnBottom" class="form-btn" target="_blank" rel="noopener">Form 2</a>
+    <!-- Demo key only: shown after the backend confirms the key (see renderConn) -->
+    <button type="button" id="panelBtn" class="form-btn panel-btn" hidden>Control Panel</button>
   </div>
+
 
   <!-- ===================== CENTER COLUMN ===================== -->
   <div class="center-col">
@@ -806,7 +824,8 @@
         <div class="speed-list" id="demoSpeeds"></div>
       </div>
       <div class="field">
-        <span class="lbl" style="display:block;font-weight:600;margin-bottom:4px;">Time of day (uses the Schedule)</span>
+        <span class="lbl" style="display:block;font-weight:600;margin-bottom:4px;">Time of day (uses the
+          Schedule)</span>
         <div class="demo-time-row">
           <input type="time" id="demoTimeInput" aria-label="Demo time of day">
           <button type="button" class="small-btn" id="demoSetTimeBtn">Set Time</button>
@@ -1455,6 +1474,12 @@
         $("menuStatus").textContent = ok ? "Refreshed." + docMsg : "Refresh failed: " + conn.error;
       });
       $("menuCloseBtn").addEventListener("click", () => $("secretDialog").close());
+      // Left column Control Panel button (demo key only, no PIN)
+      $("panelBtn").addEventListener("click", () => {
+        if (!isDemoLink() || $("demoDialog").open) return;
+        renderDemoPanel();
+        $("demoDialog").showModal();
+      });
       closeOnBackdrop($("pinDialog"));
       closeOnBackdrop($("secretDialog"));
 
@@ -2082,6 +2107,8 @@
       tick();
     }
     function renderConn() {
+      // Control Panel button: shown only when the backend has confirmed the demo key (Demo Mode on or off)
+      $("panelBtn").hidden = !isDemoLink();
       const b = $("connBadge");
       if (demo.on) { b.textContent = "Demo Mode"; b.className = "conn-badge warn"; return; }
       if (isDemoLink()) { b.textContent = "Read-only (demo key)"; b.className = "conn-badge warn"; return; }
